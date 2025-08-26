@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reservation.mapper.HotelMapper">
+    
+    <!-- 结果映射 -->
+    <resultMap id="HotelResultMap" type="com.reservation.entity.Hotel">
+        <id column="id" property="id"/>
+        <result column="name" property="name"/>
+        <result column="city" property="city"/>
+        <result column="address" property="address"/>
+        <result column="rating" property="rating"/>
+        <result column="price_current" property="priceCurrent"/>
+        <result column="original_price" property="originalPrice"/>
+        <result column="rooms_left" property="roomsLeft"/>
+        <result column="image_url" property="imageUrl"/>
+        <result column="image_url2" property="imageUrl2"/>
+        <result column="image_url3" property="imageUrl3"/>
+        <result column="description" property="description"/>
+        <result column="active" property="active"/>
+        <result column="tags" property="tags"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="updated_at" property="updatedAt"/>
+    </resultMap>
+    
+    <!-- 分页查询酒店列表 -->
+    <select id="findHotelsWithPagination" resultMap="HotelResultMap">
+        SELECT 
+            id,
+            name,
+            city,
+            address,
+            rating,
+            price_current,
+            original_price,
+            rooms_left,
+            image_url,
+            image_url2,
+            image_url3,
+            description,
+            active,
+            tags,
+            created_at,
+            updated_at
+        FROM hotels
+        <where>
+            <if test="city != null and city != ''">
+                AND city = #{city}
+            </if>
+        </where>
+        <choose>
+            <when test="sortBy == 'price' and sortOrder == 'desc'">
+                ORDER BY price_current DESC
+            </when>
+            <when test="sortBy == 'price' and sortOrder == 'asc'">
+                ORDER BY price_current ASC
+            </when>
+            <when test="sortBy == 'rating' and sortOrder == 'desc'">
+                ORDER BY rating DESC
+            </when>
+            <when test="sortBy == 'rating' and sortOrder == 'asc'">
+                ORDER BY rating ASC
+            </when>
+            <otherwise>
+                ORDER BY created_at DESC
+            </otherwise>
+        </choose>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+    
+    <!-- 查询酒店总数 -->
+    <select id="countHotels" resultType="Long">
+        SELECT COUNT(*)
+        FROM hotels
+        <where>
+            <if test="city != null and city != ''">
+                AND city = #{city}
+            </if>
+        </where>
+    </select>
+    
+    <!-- 根据ID查询酒店 -->
+    <select id="findById" resultMap="HotelResultMap">
+        SELECT 
+            id,
+            name,
+            city,
+            address,
+            rating,
+            price_current,
+            original_price,
+            rooms_left,
+            image_url,
+            image_url2,
+            image_url3,
+            description,
+            active,
+            tags,
+            created_at,
+            updated_at
+        FROM hotels 
+        WHERE id = #{id}
+    </select>
+    
+    <!-- 插入酒店 -->
+    <insert id="insert" parameterType="com.reservation.entity.Hotel" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO hotels (
+            name,
+            city,
+            address,
+            rating,
+            price_current,
+            original_price,
+            rooms_left,
+            image_url,
+            image_url2,
+            image_url3,
+            description,
+            active,
+            tags
+        ) VALUES (
+            #{name},
+            #{city},
+            #{address},
+            #{rating},
+            #{priceCurrent},
+            #{originalPrice},
+            #{roomsLeft},
+            #{imageUrl},
+            #{imageUrl2},
+            #{imageUrl3},
+            #{description},
+            #{active},
+            #{tags}
+        )
+    </insert>
+    
+    <!-- 更新酒店信息 -->
+    <update id="update" parameterType="com.reservation.entity.Hotel">
+        UPDATE hotels 
+        SET 
+            name = #{name},
+            city = #{city},
+            address = #{address},
+            rating = #{rating},
+            price_current = #{priceCurrent},
+            original_price = #{originalPrice},
+            rooms_left = #{roomsLeft},
+            image_url = #{imageUrl},
+            image_url2 = #{imageUrl2},
+            image_url3 = #{imageUrl3},
+            description = #{description},
+            active = #{active},
+            tags = #{tags}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 查询酒店房型最低价 -->
+    <select id="findMinRoomPriceByHotelId" resultType="java.math.BigDecimal">
+        SELECT MIN(rt.price)
+        FROM room_types rt
+        WHERE rt.hotel_id = #{hotelId}
+    </select>
+    
+</mapper>

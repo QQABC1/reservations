@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reservation.mapper.UserMapper">
+
+
+    <!-- 根据邮箱查询用户 -->
+    <select id="findByEmail" resultType="com.reservation.entity.User">
+        SELECT
+            id,
+            email,
+            password_hash,
+            name,
+            avatar,
+            phone,
+            role,
+            created_at,
+            updated_at
+        FROM users
+        WHERE email = #{email}
+    </select>
+
+    <!-- 根据用户ID查询用户 -->
+    <select id="findById" resultType="com.reservation.entity.User">
+        SELECT
+            id,
+            email,
+            password_hash,
+            name,
+            avatar,
+            phone,
+            role,
+            created_at,
+            updated_at
+        FROM users
+        WHERE id = #{id}
+    </select>
+
+    <!-- 插入新用户 -->
+    <insert id="insert" parameterType="com.reservation.entity.User" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO users (
+        email,
+        password_hash,
+        name,
+        avatar,
+        phone,
+        role
+        ) VALUES (
+        #{email},
+        #{passwordHash},
+        #{name},
+        #{avatar}, <!-- 修正了之前的拼写错误 avater -> avatar -->
+        #{phone},
+        #{role}
+        )
+    </insert>
+
+    <!-- 更新用户信息 -->
+    <update id="update" parameterType="com.reservation.entity.User">
+        UPDATE users
+        <set>
+            <!-- 只有当email不为空且不是空字符串时才更新 -->
+            <if test="email != null and email != ''">
+                email = #{email},
+            </if>
+            <!-- 只有当passwordHash不为空时才更新 -->
+            <if test="passwordHash != null">
+                password_hash = #{passwordHash},
+            </if>
+            <!-- 只有当name不为空且不是空字符串时才更新 -->
+            <if test="name != null and name != ''">
+                name = #{name},
+            </if>
+            <!-- 只有当phone不为空且不是空字符串时才更新 -->
+            <if test="phone != null and phone != ''">
+                phone = #{phone},
+            </if>
+            <!-- 只有当role不为空且不是空字符串时才更新 -->
+            <if test="role != null and role != ''">
+                role = #{role},
+            </if>
+            <if test="avatar != null and avatar != ''">
+                avatar = #{avatar}
+            </if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <!-- 检查邮箱是否已存在 -->
+    <select id="existsByEmail" resultType="boolean">
+        SELECT COUNT(*) > 0
+        FROM users
+        WHERE email = #{email}
+    </select>
+
+</mapper>

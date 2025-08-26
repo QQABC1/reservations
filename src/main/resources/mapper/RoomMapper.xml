@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="com.reservation.mapper.RoomMapper">
+
+    <!-- 根据房型ID统计总房间数 -->
+    <select id="countByRoomTypeId" parameterType="java.lang.Integer" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM rooms
+        WHERE room_type_id = #{roomTypeId}
+        AND status = 1  <!-- 只统计可用房间 -->
+    </select>
+
+    <!-- 查找指定房型的可用房间 -->
+    <select id="findAvailableRoomsByRoomTypeId" resultType="com.reservation.entity.Room">
+        SELECT 
+            id,
+            room_type_id AS roomTypeId,
+            room_number AS roomNumber,
+            status
+        FROM rooms
+        WHERE room_type_id = #{roomTypeId}
+        AND status = 1  <!-- 只查询可用房间 -->
+        LIMIT 1
+    </select>
+
+    <!-- 根据ID查找房间 -->
+    <select id="findById" resultType="com.reservation.entity.Room">
+        SELECT 
+            id,
+            room_type_id AS roomTypeId,
+            room_number AS roomNumber,
+            status
+        FROM rooms
+        WHERE id = #{id}
+    </select>
+
+    <!-- 更新房间状态 -->
+    <update id="updateRoomStatus">
+        UPDATE rooms
+        SET status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 分配房间给订单 -->
+    <update id="assignRoomToOrder">
+        UPDATE orders
+        SET room_id = #{roomId}
+        WHERE id = #{orderId}
+    </update>
+
+</mapper>

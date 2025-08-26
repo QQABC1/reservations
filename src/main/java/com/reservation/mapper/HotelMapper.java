@@ -1,0 +1,67 @@
+package com.reservation.mapper;
+
+import com.reservation.entity.Hotel;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+import java.math.BigDecimal;
+
+/**
+ * 酒店数据访问层接口
+ */
+@Mapper
+public interface HotelMapper {
+    
+    /**
+     * 分页查询酒店列表
+     * @param offset 偏移量
+     * @param limit 限制数量
+     * @param city 城市（可选）
+     * @param sortBy 排序字段
+     * @param sortOrder 排序方向
+     * @return 酒店列表
+     */
+    List<Hotel> findHotelsWithPagination(
+            @Param("offset") Integer offset,
+            @Param("limit") Integer limit,
+            @Param("city") String city,
+            @Param("sortBy") String sortBy,
+            @Param("sortOrder") String sortOrder
+    );
+    
+    /**
+     * 查询酒店总数
+     * @param city 城市（可选）
+     * @return 总数
+     */
+    Long countHotels(@Param("city") String city);
+    
+    /**
+     * 根据ID查询酒店
+     * @param id 酒店ID
+     * @return 酒店信息
+     */
+    Hotel findById(@Param("id") Integer id);
+
+    /**
+     * 查询指定酒店的房型最低价
+     * @param hotelId 酒店ID
+     * @return 最低价格
+     */
+    BigDecimal findMinRoomPriceByHotelId(@Param("hotelId") Integer hotelId);
+    
+    /**
+     * 插入酒店
+     * @param hotel 酒店信息
+     * @return 影响行数
+     */
+    int insert(Hotel hotel);
+    
+    /**
+     * 更新酒店信息
+     * @param hotel 酒店信息
+     * @return 影响行数
+     */
+    int update(Hotel hotel);
+}

@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "ESNext",
+    "moduleResolution": "Node",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["src/*"]  // 配置路径别名 @ 指向 src 目录（可选，但推荐）
+    }
+  },
+  "include": ["src/**/*"],  // 包含 src 目录下的所有文件
+  "exclude": ["node_modules", "dist"]  // 排除不需要处理的目录
+}

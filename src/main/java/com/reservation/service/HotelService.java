@@ -1,0 +1,30 @@
+package com.reservation.service;
+
+import com.reservation.entity.Hotel;
+import com.reservation.utils.Result;
+import com.reservation.vo.HotelListVO;
+import com.reservation.vo.HotelDetailVO;
+
+/**
+ * 酒店服务接口
+ */
+public interface HotelService {
+    
+    /**
+     * 分页查询酒店列表
+     * @param page 当前页码
+     * @param perPage 每页大小
+     * @param city 城市筛选
+     * @param sortBy 排序字段
+     * @param sortOrder 排序方向
+     * @return 酒店列表响应
+     */
+    Result<HotelListVO> getHotelList(Integer page, Integer perPage, String city, String sortBy, String sortOrder);
+
+    /**
+     *
+     * @param hotel_id
+     * @return
+     */
+    Result<HotelDetailVO> getHotel(Integer hotel_id);
+}

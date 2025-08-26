@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.reservation.mapper.RoomTypesMapper">
+        <!-- 根据酒店ID查询可用房型 -->
+    <select id="getRoomTypesByHotelId" resultType="com.reservation.entity.RoomType">
+            SELECT
+                id,
+                hotel_id AS hotelId,
+                name,
+                description,
+                price,
+                image_url AS imageUrl,
+                active
+            FROM room_types
+            WHERE
+                hotel_id = #{hotelId}
+              AND active = 1  -- 只查询可用房型
+            ORDER BY price ASC  -- 按价格升序排列
+    </select>
+
+    <!-- 查询房型价格 -->
+    <select id="selectPriceById" parameterType="java.lang.Integer" resultType="java.math.BigDecimal">
+        SELECT price
+        FROM room_types
+        WHERE id = #{roomTypeId}
+          AND active = 1
+    </select>
+
+    <!-- 查询房型名称 -->
+    <select id="selectNameById" parameterType="java.lang.Integer" resultType="java.lang.String">
+        SELECT name
+        FROM room_types
+        WHERE id = #{roomTypeId}
+    </select>
+
+
+
+
+
+
+</mapper>
