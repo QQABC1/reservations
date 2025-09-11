@@ -38,7 +38,7 @@ public class WebMvcConfiguration extends WebMvcConfigurationSupport {
 
         // 注册用户拦截器
         registry.addInterceptor(jwtTokenUserInterceptor)
-                .addPathPatterns("/api/hotels/**", "/api/orders/**",  "/api/auth/user/**")
+                .addPathPatterns("/api/hotels/**", "/api/orders/**",  "/api/auth/user/**","/api/seckill/**")
                 .excludePathPatterns("/api/auth/user/login", "/api/auth/user/register");
 
 

@@ -20,30 +20,31 @@ public class HotelController {
     
     @Autowired
     private HotelService hotelService;
-    
+
     /**
      * 获取酒店列表
-     * GET /api/hotels
-     * 
-     * @param page 页码，默认1
-     * @param perPage 每页数量，默认10
-     * @param city 城市筛选，可选
-     * @param sortBy 排序字段，可选（price, rating）
-     * @param sortOrder 排序方向，可选（asc, desc），默认desc
-     * @return 酒店列表响应
+     *  GET /api/hotels
+     * @param keyword
+     * @param page
+     * @param perPage
+     * @param city
+     * @param sortBy
+     * @param sortOrder
+     * @return
      */
     @GetMapping
     public ResponseEntity<Result<HotelListVO>> getHotels(
+            @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") Integer page,
             @RequestParam(defaultValue = "10") Integer perPage,
             @RequestParam(required = false) String city,
             @RequestParam(required = false) String sortBy,
             @RequestParam(defaultValue = "desc") String sortOrder) {
         
-        log.info("查询酒店列表 - page: {}, perPage: {}, city: {}, sortBy: {}, sortOrder: {}", 
-                page, perPage, city, sortBy, sortOrder);
+        log.info("查询酒店列表 - keyword:{}, page: {}, perPage: {}, city: {}, sortBy: {}, sortOrder: {}",
+                keyword,page, perPage, city, sortBy, sortOrder);
         
-        Result<HotelListVO> result = hotelService.getHotelList(page, perPage, city, sortBy, sortOrder);
+        Result<HotelListVO> result = hotelService.getHotelList(keyword,page, perPage, city, sortBy, sortOrder);
         return ResponseEntity.ok(result);
     }
 

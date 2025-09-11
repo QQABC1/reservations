@@ -43,6 +43,13 @@
             updated_at
         FROM hotels
         <where>
+            <!-- 关键词搜索：模糊匹配酒店名称和城市 -->
+            <if test="keyword != null and keyword != ''">
+                AND (
+                name LIKE CONCAT('%', #{keyword}, '%')
+                OR city LIKE CONCAT('%', #{keyword}, '%')
+                )
+            </if>
             <if test="city != null and city != ''">
                 AND city = #{city}
             </if>

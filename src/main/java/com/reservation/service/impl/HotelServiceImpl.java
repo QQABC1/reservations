@@ -28,7 +28,7 @@ public class HotelServiceImpl implements HotelService {
     private HotelMapper hotelMapper;
     
     @Override
-    public Result<HotelListVO> getHotelList(Integer page, Integer perPage, String city, String sortBy, String sortOrder) {
+    public Result<HotelListVO> getHotelList(String keyword, Integer page, Integer perPage, String city, String sortBy, String sortOrder) {
         try {
             // 参数处理：补全默认值
             if (page == null || page < 1) {
@@ -59,7 +59,7 @@ public class HotelServiceImpl implements HotelService {
             Integer totalPages = (int) Math.ceil((double) totalItems / perPage);
             
             // 分页查询酒店列表
-            List<Hotel> hotels = hotelMapper.findHotelsWithPagination(offset, perPage, city, sortBy, sortOrder);
+            List<Hotel> hotels = hotelMapper.findHotelsWithPagination(keyword, offset, perPage, city, sortBy, sortOrder);
             
             // 数据转换：将数据库实体转换为前端展示VO
             List<HotelCardVO> hotelCardVOs = convertToHotelCardVOs(hotels);

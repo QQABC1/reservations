@@ -12,9 +12,10 @@ import java.math.BigDecimal;
  */
 @Mapper
 public interface HotelMapper {
-    
+
     /**
      * 分页查询酒店列表
+     * @param keyword 搜索关键词
      * @param offset 偏移量
      * @param limit 限制数量
      * @param city 城市（可选）
@@ -23,6 +24,7 @@ public interface HotelMapper {
      * @return 酒店列表
      */
     List<Hotel> findHotelsWithPagination(
+            @Param("keyword")  String keyword,
             @Param("offset") Integer offset,
             @Param("limit") Integer limit,
             @Param("city") String city,

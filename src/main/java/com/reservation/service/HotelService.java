@@ -9,9 +9,10 @@ import com.reservation.vo.HotelDetailVO;
  * 酒店服务接口
  */
 public interface HotelService {
-    
+
     /**
      * 分页查询酒店列表
+     * @param keyword 搜索关键词
      * @param page 当前页码
      * @param perPage 每页大小
      * @param city 城市筛选
@@ -19,7 +20,7 @@ public interface HotelService {
      * @param sortOrder 排序方向
      * @return 酒店列表响应
      */
-    Result<HotelListVO> getHotelList(Integer page, Integer perPage, String city, String sortBy, String sortOrder);
+    Result<HotelListVO> getHotelList(String keyword, Integer page, Integer perPage, String city, String sortBy, String sortOrder);
 
     /**
      *

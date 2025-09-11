@@ -3,6 +3,7 @@ package com.reservation.interceptor;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.reservation.entity.User;
 import com.reservation.mapper.UserMapper;
+import com.reservation.utils.BaseContext;
 import com.reservation.utils.JwtUtils;
 import com.reservation.utils.Result;
 import lombok.extern.slf4j.Slf4j;
@@ -53,7 +54,8 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
             log.warn("用户接口用户不存在: {}", userId);
             return handleUnauthorized(response, "用户不存在");
         }
-        
+        BaseContext.setCurrentId(Integer.parseInt(userId));
+
         // 在拦截器中提前解析用户信息，传递给后续代码
         request.setAttribute("userId", user.getId());
         request.setAttribute("userEmail", user.getEmail());
@@ -61,7 +63,12 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
         log.debug("用户JWT认证成功，用户ID: {}, 请求路径: {}", userId, request.getRequestURI());
         return true;
     }
-    
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) throws Exception {
+        // 清理ThreadLocal，防止内存泄漏
+        BaseContext.removeCurrentId();
+    }
+
     /**
      * 从请求头中提取JWT token
      */
