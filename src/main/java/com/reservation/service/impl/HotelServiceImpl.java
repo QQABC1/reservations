@@ -16,7 +16,8 @@ import org.springframework.stereotype.Service;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-
+import com.reservation.utils.RedisCacheClient;
+import java.util.concurrent.TimeUnit;
 /**
  * 酒店服务实现类
  */
@@ -26,55 +27,82 @@ public class HotelServiceImpl implements HotelService {
     
     @Autowired
     private HotelMapper hotelMapper;
-    
+    @Autowired
+    private RedisCacheClient redisCacheClient; // 注入我们的新工具类
+
+    // 定义酒店列表缓存的Key前缀
+    public static final String CACHE_HOTEL_LIST_KEY_PREFIX = "cache:hotel:list:";
+    // 定义缓存的逻辑过期时间
+    public static final long CACHE_HOTEL_LIST_TTL = 30L;
+
     @Override
     public Result<HotelListVO> getHotelList(String keyword, Integer page, Integer perPage, String city, String sortBy, String sortOrder) {
+
+        // 1. 生成动态的缓存Key
+        // Key必须包含所有查询参数，确保不同查询条件的缓存相互独立
+        String cacheKey = CACHE_HOTEL_LIST_KEY_PREFIX + city + ":" + page + ":" + perPage + ":" + keyword + ":" + sortBy + ":" + sortOrder;
+
+        // 2. 调用封装好的缓存查询方法
+        // 参数1: 缓存Key
+        // 参数2: 返回的数据类型
+        // 参数3: 缓存未命中或逻辑过期时，从数据库查询数据的逻辑 (Lambda表达式)
+        // 参数4: 传递给Lambda表达式的参数 (这里我们不需要特定ID，可以传null或任意值)
+        // 参数5 & 6: 逻辑过期时间设置
+        HotelListVO hotelListVO = redisCacheClient.queryWithLogicalExpire(
+                cacheKey,
+                HotelListVO.class,
+                (id) -> queryHotelListFromDB(keyword, page, perPage, city, sortBy, sortOrder), // 数据库查询逻辑
+                null, // id参数在这里用不上，传null
+                CACHE_HOTEL_LIST_TTL,
+                TimeUnit.MINUTES
+        );
+
+        // 3. 处理缓存查询结果
+        if (hotelListVO == null) {
+            // 如果缓存中完全没有数据（例如，服务冷启动且未预热），则执行一次数据库查询
+            log.info("缓存未命中，直接查询数据库: {}", cacheKey);
+            hotelListVO = queryHotelListFromDB(keyword, page, perPage, city, sortBy, sortOrder);
+            if (hotelListVO == null || hotelListVO.getItems().isEmpty()) {
+                // 数据库也没查到，可以返回空结果
+                return Result.success("未查询到相关酒店", new HotelListVO());
+            }
+            // 将首次查询结果写入缓存（带逻辑过期）
+            redisCacheClient.setWithLogicalExpire(cacheKey, hotelListVO, CACHE_HOTEL_LIST_TTL, TimeUnit.MINUTES);
+        }
+
+        return Result.success("获取成功", hotelListVO);
+    }
+    /**
+     * 将原始的数据库查询逻辑封装成一个独立的方法，便于复用
+     */
+    private HotelListVO queryHotelListFromDB(String keyword, Integer page, Integer perPage, String city, String sortBy, String sortOrder) {
         try {
+            // (这里的代码就是您原来的实现，只是被抽离出来了)
             // 参数处理：补全默认值
-            if (page == null || page < 1) {
-                page = 1;
-            }
-            if (perPage == null || perPage < 1) {
-                perPage = 10;
-            }
-            if (perPage > 100) {
-                perPage = 100; // 限制最大每页数量
-            }
-            
-            // 校验排序字段合法性（防止SQL注入）
-            if (sortBy != null && !isValidSortField(sortBy)) {
-                sortBy = null;
-            }
-            if (sortOrder != null && !("asc".equalsIgnoreCase(sortOrder) || "desc".equalsIgnoreCase(sortOrder))) {
-                sortOrder = "desc";
-            }
-            
-            // 分页计算
+            if (page == null || page < 1) page = 1;
+            if (perPage == null || perPage < 1) perPage = 10;
+            if (perPage > 100) perPage = 100;
+
+            // 校验排序字段...
+            if (sortBy != null && !isValidSortField(sortBy)) sortBy = null;
+            if (sortOrder != null && !("asc".equalsIgnoreCase(sortOrder) || "desc".equalsIgnoreCase(sortOrder))) sortOrder = "desc";
+
             Integer offset = (page - 1) * perPage;
-            
-            // 查询总记录数
             Long totalItems = hotelMapper.countHotels(city);
-            
-            // 计算总页数
+            if (totalItems == 0) {
+                return new HotelListVO(); // 提前返回，避免无效查询
+            }
             Integer totalPages = (int) Math.ceil((double) totalItems / perPage);
-            
-            // 分页查询酒店列表
             List<Hotel> hotels = hotelMapper.findHotelsWithPagination(keyword, offset, perPage, city, sortBy, sortOrder);
-            
-            // 数据转换：将数据库实体转换为前端展示VO
             List<HotelCardVO> hotelCardVOs = convertToHotelCardVOs(hotels);
-            
-            // 组装分页信息
             PaginationVO pagination = new PaginationVO(page, totalPages, totalItems, perPage);
-            
-            // 响应组装
-            HotelListVO hotelListVO = new HotelListVO(pagination, hotelCardVOs);
-            
-            return Result.success("获取成功", hotelListVO);
-            
+
+            return new HotelListVO(pagination, hotelCardVOs);
+
         } catch (Exception e) {
-            log.error("查询酒店列表失败", e);
-            throw new BusinessException("查询酒店列表失败");
+            log.error("查询酒店列表数据库失败", e);
+            // 这里可以返回null或抛出异常，由上层处理
+            return null;
         }
     }
 

@@ -47,18 +47,13 @@ public class JwtTokenUserInterceptor implements HandlerInterceptor {
         
         // 从token中获取用户ID
         String userId = JwtUtils.getUserIdFromToken(token);
-        
-        // 查询用户信息
-        User user = userMapper.findById(Integer.parseInt(userId));
-        if (user == null) {
-            log.warn("用户接口用户不存在: {}", userId);
-            return handleUnauthorized(response, "用户不存在");
-        }
+        String email = JwtUtils.getEmailFromToken(token);
+
         BaseContext.setCurrentId(Integer.parseInt(userId));
 
         // 在拦截器中提前解析用户信息，传递给后续代码
-        request.setAttribute("userId", user.getId());
-        request.setAttribute("userEmail", user.getEmail());
+        request.setAttribute("userId", userId);
+        request.setAttribute("userEmail", email);
 
         log.debug("用户JWT认证成功，用户ID: {}, 请求路径: {}", userId, request.getRequestURI());
         return true;

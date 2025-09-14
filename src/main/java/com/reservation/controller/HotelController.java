@@ -41,8 +41,8 @@ public class HotelController {
             @RequestParam(required = false) String sortBy,
             @RequestParam(defaultValue = "desc") String sortOrder) {
         
-        log.info("查询酒店列表 - keyword:{}, page: {}, perPage: {}, city: {}, sortBy: {}, sortOrder: {}",
-                keyword,page, perPage, city, sortBy, sortOrder);
+//        log.info("查询酒店列表 - keyword:{}, page: {}, perPage: {}, city: {}, sortBy: {}, sortOrder: {}",
+//                keyword,page, perPage, city, sortBy, sortOrder);
         
         Result<HotelListVO> result = hotelService.getHotelList(keyword,page, perPage, city, sortBy, sortOrder);
         return ResponseEntity.ok(result);
