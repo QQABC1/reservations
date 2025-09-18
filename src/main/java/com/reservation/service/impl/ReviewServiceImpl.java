@@ -1,0 +1,181 @@
+package com.reservation.service.impl;
+
+import com.reservation.dto.request.ReviewSubmitRequest;
+import com.reservation.entity.HotelReview;
+import com.reservation.entity.Order;
+import com.reservation.entity.ReviewImage;
+import com.reservation.enums.OrderStatusEnum;
+import com.reservation.exception.BusinessException;
+import com.reservation.mapper.HotelReviewMapper;
+import com.reservation.mapper.OrderMapper;
+import com.reservation.mapper.ReviewImageMapper;
+import com.reservation.service.ReviewService;
+import com.reservation.utils.BaseContext;
+import com.reservation.vo.ReviewListVO;
+import com.reservation.vo.ReviewVO;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+public class ReviewServiceImpl implements ReviewService {
+
+    @Autowired
+    private OrderMapper orderMapper;
+
+    @Autowired
+    private HotelReviewMapper hotelReviewMapper;
+
+    @Autowired
+    private ReviewImageMapper reviewImageMapper;
+
+
+    // 定义图片上传的目标路径。这里我们指向前端项目的 public/uploads 目录
+    // System.getProperty("user.dir") 获取的是项目根目录 (d:\IdeaProject\reservation)
+    private final String UPLOAD_DIR = System.getProperty("user.dir") + "/web/public/uploads/";
+
+    @Override
+    public List<String> uploadImages(MultipartFile[] files) throws IOException {
+        if (files == null || files.length == 0) {
+            throw new BusinessException("上传文件不能为空");
+        }
+
+        List<String> imageUrls = new ArrayList<>();
+        File uploadDir = new File(UPLOAD_DIR);
+
+        // 检查上传目录是否存在，如果不存在则创建
+        if (!uploadDir.exists()) {
+            uploadDir.mkdirs();
+        }
+
+        for (MultipartFile file : files) {
+            if (file.isEmpty()) {
+                continue; // 跳过空文件
+            }
+
+            // 1. 文件校验 (简单示例)
+            String originalFilename = file.getOriginalFilename();
+            if (originalFilename == null || !(originalFilename.endsWith(".jpg") || originalFilename.endsWith(".png") || originalFilename.endsWith(".jpeg"))) {
+                throw new BusinessException("文件格式不正确，仅支持 jpg, png, jpeg");
+            }
+            if (file.getSize() > 5 * 1024 * 1024) { // 5MB
+                throw new BusinessException("文件大小不能超过5MB");
+            }
+
+            // 2. 生成唯一文件名，防止重名覆盖
+            String fileExtension = originalFilename.substring(originalFilename.lastIndexOf("."));
+            String newFileName = UUID.randomUUID().toString() + fileExtension;
+
+            // 3. 创建目标文件
+            File destFile = new File(UPLOAD_DIR + newFileName);
+
+            // 4. 保存文件到目标位置
+            file.transferTo(destFile);
+
+            // 5. 拼接可访问的URL并添加到列表
+            // 前端访问时，public 目录下的内容会映射到根路径 /
+            // 所以 URL 是 /uploads/文件名
+            String accessibleUrl = "/uploads/" + newFileName;
+            imageUrls.add(accessibleUrl);
+
+        }
+
+        return imageUrls;
+    }
+
+    @Override
+    @Transactional // 开启数据库事务
+    public void submitReview(Long orderId, ReviewSubmitRequest request) {
+        // 0. 获取当前登录用户ID
+        Integer currentUserId = BaseContext.getCurrentId();
+
+        // 1. 权限与状态校验
+        Order order = orderMapper.findOrderById(orderId.intValue());
+        if (order == null) {
+            throw new BusinessException("订单不存在");
+        }
+        if (!order.getUserId().equals(currentUserId)) {
+            throw new BusinessException("无权评价他人订单");
+        }
+        if (!order.getStatus().name().equals("COMPLETED")) {
+            throw new BusinessException("只有已完成的订单才能评价");
+        }
+
+        // 2. 重复性校验
+        int count = hotelReviewMapper.countByOrderId(orderId);
+        if (count > 0) {
+            throw new BusinessException("该订单已经评价过，请勿重复提交");
+        }
+
+        // 3. 数据入库 - 插入评价主表
+        HotelReview hotelReview = new HotelReview();
+        hotelReview.setOrderId(orderId);
+        hotelReview.setUserId(currentUserId.intValue()); // 注意类型转换
+        hotelReview.setHotelId((long)order.getHotelId());
+        hotelReview.setRating(request.getRating());
+        hotelReview.setContent(request.getContent());
+
+        hotelReviewMapper.insert(hotelReview);
+
+        // 4. 数据入库 - 批量插入评价图片表
+        Long newReviewId = hotelReview.getId(); // 获取回填的自增ID
+        List<String> imageUrls = request.getImageUrls();
+
+        if (imageUrls != null && !imageUrls.isEmpty()) {
+            List<ReviewImage> reviewImages = imageUrls.stream().map(url -> {
+                ReviewImage image = new ReviewImage();
+                image.setReviewId(newReviewId);
+                image.setImageUrl(url);
+                return image;
+            }).collect(Collectors.toList());
+
+            reviewImageMapper.batchInsert(reviewImages);
+        }
+    }
+
+    @Override
+    public ReviewListVO getReviewsByHotelId(Long hotelId, Integer page, Integer pageSize) {
+        // 1. 参数处理
+        if (page == null || page < 1) page = 1;
+        if (pageSize == null || pageSize < 1) pageSize = 10;
+        Integer offset = (page - 1) * pageSize;
+
+        // 2. 查询评价总数
+        Long total = hotelReviewMapper.countByHotelId(hotelId);
+        if (total == 0) {
+            return new ReviewListVO(0L, Collections.emptyList());
+        }
+
+        // 3. 分页查询评价主体和用户信息 (一次 JOIN 查询)
+        List<ReviewVO> reviews = hotelReviewMapper.findReviewsWithUserByHotelId(hotelId.intValue(), offset, pageSize);
+        if (reviews.isEmpty()) {
+            return new ReviewListVO(total, Collections.emptyList());
+        }
+
+        // 4. 高效查询并聚合图片信息 (解决 N+1 问题)
+        // 4.1 提取所有评价的ID
+        List<Long> reviewIds = reviews.stream().map(ReviewVO::getReviewId).collect(Collectors.toList());
+
+        // 4.2 使用 IN (...) 一次性查询出所有相关的图片
+        List<ReviewImage> images = reviewImageMapper.findByReviewIds(reviewIds);
+
+        // 4.3 将图片按 review_id 分组，方便匹配
+        Map<Long, List<String>> imageMap = images.stream()
+                .collect(Collectors.groupingBy(
+                        ReviewImage::getReviewId,
+                        Collectors.mapping(ReviewImage::getImageUrl, Collectors.toList())
+                ));
+
+        // 4.4 将图片列表设置到对应的评价VO中
+        reviews.forEach(review -> review.setImages(imageMap.getOrDefault(review.getReviewId(), Collections.emptyList())));
+
+        // 5. 组装并返回最终结果
+        return new ReviewListVO(total, reviews);
+    }
+}

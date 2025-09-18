@@ -3,8 +3,111 @@
         "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 
 <!-- 命名空间必须与Mapper接口全限定名一致 -->
-<mapper namespace="com.reservation.mapper.CouponTemplateMapper">
+<mapper namespace="com.reservation.mapper.OrderMapper">
 
+    <!-- 统计已预订房间数量 -->
+    <select id="countBookedRooms" resultType="java.lang.Integer">
+        SELECT COUNT(*)
+        FROM orders
+        WHERE room_type_id = #{roomTypeId}
+        AND status = 'BOOKED'
+        AND date_from &lt; #{dateTo}  <!-- 已预订的入住日期 < 本次离店日期 -->
+        AND date_to &gt; #{dateFrom}  <!-- 已预订的离店日期 > 本次入住日期 -->
+    </select>
 
+    <!-- 插入订单 -->
+    <insert id="insert" parameterType="com.reservation.entity.Order"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO orders (
+            user_id,
+            user_name,
+            user_phone,
+            hotel_id,
+            room_type_id,
+            status,
+            amount,
+            date_from,
+            date_to,
+            created_at
+        ) VALUES (
+                     #{userId},
+                     #{userName},
+                     #{userPhone},
+                     #{hotelId},
+                     #{roomTypeId},
+                     #{status},
+                     #{amount},
+                     #{dateFrom},
+                     #{dateTo},
+                     #{createdAt}
+                 )
+    </insert>
+
+    <!-- 根据ID和用户ID查找订单 -->
+    <select id="findByIdAndUserId" resultType="com.reservation.entity.Order">
+        SELECT 
+            id,
+            user_id AS userId,
+            user_name AS userName,
+            user_phone AS userPhone,
+            hotel_id AS hotelId,
+            room_type_id AS roomTypeId,
+            room_id AS roomId,
+            status,
+            amount,
+            date_from AS dateFrom,
+            date_to AS dateTo,
+            created_at AS createdAt
+        FROM orders
+        WHERE id = #{id}
+        AND user_id = #{userId}
+    </select>
+
+    <!-- 更新订单状态 -->
+    <update id="updateOrderStatus">
+        UPDATE orders
+        SET status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <select id="findOrdersByUserIdAndStatus" resultType="com.reservation.vo.OrderVO">
+        SELECT
+        o.id,
+        h.name AS hotelName,
+        rt.name AS roomName,
+        h.image_url AS hotelImageUrl,
+        o.date_from AS dateFrom,
+        o.date_to AS dateTo,
+        o.amount,
+        o.status
+        FROM
+        orders o
+        LEFT JOIN
+        hotels h ON o.hotel_id = h.id
+        LEFT JOIN
+        room_types rt ON o.room_type_id = rt.id
+        WHERE
+        o.user_id = #{userId}
+        <if test="status != null and status != ''">
+            AND o.status = #{status}
+        </if>
+        ORDER BY
+        o.created_at DESC
+        LIMIT #{offset}, #{limit}
+    </select>
+
+    <select id="countOrdersByUserIdAndStatus" resultType="long">
+        SELECT count(*)
+        FROM orders
+        WHERE
+        user_id = #{userId}
+        <if test="status != null and status != ''">
+            AND status = #{status}
+        </if>
+    </select>
+
+    <select id="findOrderById" resultType="com.reservation.entity.Order">
+        SELECT * FROM orders WHERE id = #{orderId}
+    </select>
 
 </mapper>

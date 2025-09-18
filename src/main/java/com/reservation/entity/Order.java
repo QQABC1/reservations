@@ -45,7 +45,8 @@ public class Order {
     public enum OrderStatus {
         PENDING_PAYMENT,  // 待支付
         BOOKED,           // 已预订
-        CANCELLED         // 已取消
+        CANCELLED,        // 已取消
+        COMPLETED         // 新增：已完成（用户完成入住后，订单状态更新为此）
     }
 
 
