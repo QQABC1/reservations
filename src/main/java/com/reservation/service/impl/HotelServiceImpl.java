@@ -11,6 +11,7 @@ import com.reservation.vo.PaginationVO;
 import com.reservation.vo.HotelDetailVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.relational.core.sql.In;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -30,44 +31,52 @@ public class HotelServiceImpl implements HotelService {
     @Autowired
     private RedisCacheClient redisCacheClient; // 注入我们的新工具类
 
-    // 定义酒店列表缓存的Key前缀
     public static final String CACHE_HOTEL_LIST_KEY_PREFIX = "cache:hotel:list:";
-    // 定义缓存的逻辑过期时间
     public static final long CACHE_HOTEL_LIST_TTL = 30L;
 
     @Override
     public Result<HotelListVO> getHotelList(String keyword, Integer page, Integer perPage, String city, String sortBy, String sortOrder) {
 
-        // 1. 生成动态的缓存Key
-        // Key必须包含所有查询参数，确保不同查询条件的缓存相互独立
-        String cacheKey = CACHE_HOTEL_LIST_KEY_PREFIX + city + ":" + page + ":" + perPage + ":" + keyword + ":" + sortBy + ":" + sortOrder;
+        // --- 已修正 Lambda 变量问题 ---
 
-        // 2. 调用封装好的缓存查询方法
-        // 参数1: 缓存Key
-        // 参数2: 返回的数据类型
-        // 参数3: 缓存未命中或逻辑过期时，从数据库查询数据的逻辑 (Lambda表达式)
-        // 参数4: 传递给Lambda表达式的参数 (这里我们不需要特定ID，可以传null或任意值)
-        // 参数5 & 6: 逻辑过期时间设置
+        // 1. 定义一组新的局部变量，用于接收处理过默认值后的参数
+        Integer finalPage = (page == null || page < 1) ? 1 : page;
+        Integer finalPerPage = (perPage == null || perPage < 1) ? 10 : perPage;
+        if (finalPerPage > 100) finalPerPage = 100;
+
+        String finalSortOrder = (sortOrder == null || (!"asc".equalsIgnoreCase(sortOrder) && !"desc".equalsIgnoreCase(sortOrder)))
+                ? "desc"
+                : sortOrder;
+
+        // 将方法参数本身也赋给 final 变量，以在 Lambda 中使用
+        final String finalKeyword = keyword;
+        final String finalCity = city;
+        final String finalSortBy = sortBy;
+        final Integer finalPerPage1 = finalPerPage;
+        // 2. 使用这些 "事实上的 final" 变量来生成缓存Key
+        String cacheKey = CACHE_HOTEL_LIST_KEY_PREFIX +
+                finalCity + ":" + finalPage + ":" + finalPerPage + ":" + finalKeyword + ":" + finalSortBy + ":" + finalSortOrder;
+
+        // 3. 调用缓存客户端
         HotelListVO hotelListVO = redisCacheClient.queryWithLogicalExpire(
                 cacheKey,
                 HotelListVO.class,
-                (id) -> queryHotelListFromDB(keyword, page, perPage, city, sortBy, sortOrder), // 数据库查询逻辑
-                null, // id参数在这里用不上，传null
+                // --- 关键修正：在 Lambda 表达式中，使用新的 final 变量 ---
+                (id) -> queryHotelListFromDB(finalKeyword, finalPage, finalPerPage1, finalCity, finalSortBy, finalSortOrder),
+                null,
                 CACHE_HOTEL_LIST_TTL,
                 TimeUnit.MINUTES
         );
 
-        // 3. 处理缓存查询结果
+        // 4. 后续逻辑保持不变
         if (hotelListVO == null) {
-            // 如果缓存中完全没有数据（例如，服务冷启动且未预热），则执行一次数据库查询
-            log.info("缓存未命中，直接查询数据库: {}", cacheKey);
-            hotelListVO = queryHotelListFromDB(keyword, page, perPage, city, sortBy, sortOrder);
-            if (hotelListVO == null || hotelListVO.getItems().isEmpty()) {
-                // 数据库也没查到，可以返回空结果
+            log.warn("缓存未命中 (非热点数据): {}", cacheKey);
+            // 如果缓存未命中，也使用 final 变量进行数据库查询
+            hotelListVO = queryHotelListFromDB(finalKeyword, finalPage, finalPerPage, finalCity, finalSortBy, finalSortOrder);
+
+            if (hotelListVO == null || hotelListVO.getItems() == null || hotelListVO.getItems().isEmpty()) {
                 return Result.success("未查询到相关酒店", new HotelListVO());
             }
-            // 将首次查询结果写入缓存（带逻辑过期）
-            redisCacheClient.setWithLogicalExpire(cacheKey, hotelListVO, CACHE_HOTEL_LIST_TTL, TimeUnit.MINUTES);
         }
 
         return Result.success("获取成功", hotelListVO);
@@ -75,14 +84,17 @@ public class HotelServiceImpl implements HotelService {
     /**
      * 将原始的数据库查询逻辑封装成一个独立的方法，便于复用
      */
-    private HotelListVO queryHotelListFromDB(String keyword, Integer page, Integer perPage, String city, String sortBy, String sortOrder) {
+    public HotelListVO queryHotelListFromDB(String keyword, Integer page, Integer perPage, String city, String sortBy, String sortOrder) {
         try {
             // (这里的代码就是您原来的实现，只是被抽离出来了)
             // 参数处理：补全默认值
             if (page == null || page < 1) page = 1;
             if (perPage == null || perPage < 1) perPage = 10;
             if (perPage > 100) perPage = 100;
-
+            // 关键修正：将数据库(或XML)中的隐式默认排序规则，显式地应用到变量上
+            if (sortOrder == null || (!"asc".equalsIgnoreCase(sortOrder) && !"desc".equalsIgnoreCase(sortOrder))) {
+                sortOrder = "desc";
+            }
             // 校验排序字段...
             if (sortBy != null && !isValidSortField(sortBy)) sortBy = null;
             if (sortOrder != null && !("asc".equalsIgnoreCase(sortOrder) || "desc".equalsIgnoreCase(sortOrder))) sortOrder = "desc";
