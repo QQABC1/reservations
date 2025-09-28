@@ -12,11 +12,11 @@ import org.springframework.data.redis.core.script.RedisScript;
 public class RedisConfig {
     // 您项目中应该已有 StringRedisTemplate 的配置，这里我们只增加 Lua 脚本的 Bean
 
-    @Bean
-    public RedisScript<Long> seckillScript() {
-        DefaultRedisScript<Long> redisScript = new DefaultRedisScript<>();
-        redisScript.setLocation(new ClassPathResource("lua/seckill.lua"));
-        redisScript.setResultType(Long.class);
-        return redisScript;
-    }
+//    @Bean
+//    public RedisScript<Long> seckillScript() {
+//        DefaultRedisScript<Long> redisScript = new DefaultRedisScript<>();
+//        redisScript.setLocation(new ClassPathResource("lua/seckill.lua"));
+//        redisScript.setResultType(Long.class);
+//        return redisScript;
+//    }
 }
