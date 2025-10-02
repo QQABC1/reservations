@@ -46,7 +46,7 @@ public class SeckillActivityPreheatTask {
      * 定时任务，每分钟执行一次，用于预热即将开始的秒杀活动。
      * fixedRate = 60000 表示上一次开始执行时间点之后60秒再执行。
      */
-    @Scheduled(fixedRate = 60000)
+    @Scheduled(fixedRate = 6000000)
     public void preheatUpcomingSeckillActivities() {
         log.info("【秒杀活动预热任务】开始执行...");
 
@@ -109,7 +109,7 @@ public class SeckillActivityPreheatTask {
      * 定时任务，每小时执行一次，用于清理已结束的秒杀活动的Redis缓存。
      * cron = "0 0 * * * ?" 表示每个整点执行。
      */
-    @Scheduled(cron = "0 * * * * ?")
+    @Scheduled(cron = "0 0 * * * ?")
     public void cleanupEndedSeckillActivities() {
         log.info("【秒杀活动清理任务】开始执行...");
 

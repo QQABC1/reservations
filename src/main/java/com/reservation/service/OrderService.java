@@ -29,7 +29,32 @@ public interface OrderService {
      */
    Result<OrderPayVO> payOrder(Integer orderId, HttpServletRequest httpServletRequest);
 
+    /**
+     * 获取用户订单
+     * @param userId
+     * @param status
+     * @param page
+     * @param pageSize
+     * @return
+     */
    Result<Map<String,Object>> getUserOrders(Integer userId, String status, int page, int pageSize);
-   Result<OrderVO> cancelOrder(Integer userId, Integer orderId);
 
+    /**
+     * 取消用户订单
+     * @param userId
+     * @param orderId
+     * @return
+     */
+   Result<OrderVO> cancelOrder(Integer userId, Integer orderId);
+    /**
+     * 如果订单是待支付状态，则取消订单
+     * @param orderId
+     */
+    void cancelOrderIfPending(Long orderId);
+
+    /**
+     * 为已取消的订单释放库存
+     * @param orderId
+     */
+    void releaseStockForOrder(Long orderId);
 }
