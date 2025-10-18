@@ -1,17 +1,13 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue';
-import service from '@/utils/request'
-import router from '@/router'
-
-// 在真实的应用中，您会使用 vue-router 来获取路由参数
+import service from '@/utils/request';
+import router from '@/router';
 import { useRoute } from 'vue-router';
+
 const route = useRoute();
 const hotelId = route.params.id as string;
-console.log(hotelId);
 
-
-
-// --- 类型定义 (直接在组件内部定义) ---
+// --- 类型定义 ---
 interface HotelDetail {
   id: number;
   name: string;
@@ -29,11 +25,34 @@ interface RoomType {
   description: string[];
 }
 
-// --- API 请求函数 (直接在组件内部定义) ---
+
+
+// 新增：定义用户信息的接口
+interface User {
+  name: string;
+  avatar: string;
+}
+
+// 修改：更新 Review 接口以匹配API响应
+interface Review {
+  reviewId: number; // 从 id 修改为 reviewId
+  rating: number;
+  content: string;
+  images: string[]; // 从 imageUrls 修改为 images
+  createdAt: string;
+  user: User; // 嵌套 User 对象
+}
+
+// 修改：更新 ReviewListVO 接口以匹配API响应
+interface ReviewListVO {
+  total: number;
+  list: Review[]; // 从 reviews 修改为 list
+}
+
+// --- API 请求函数 ---
 
 /**
  * 根据酒店ID获取酒店的详细信息。
- * @param id 酒店的唯一标识符
  */
 async function getHotelDetails(id: string): Promise<HotelDetail> {
   try {
@@ -45,14 +64,12 @@ async function getHotelDetails(id: string): Promise<HotelDetail> {
     }
   } catch (error) {
     console.error(`请求酒店详情API时发生错误 (ID: ${id}):`, error);
-    // 重新抛出错误，以便上层可以捕获
     throw error;
   }
 }
 
 /**
  * 根据酒店ID获取房型列表。
- * @param id 酒店的唯一标识符
  */
 async function getRoomTypes(id: string): Promise<RoomType[]> {
   try {
@@ -68,14 +85,34 @@ async function getRoomTypes(id: string): Promise<RoomType[]> {
   }
 }
 
+/**
+ * 根据酒店ID获取评价列表。
+ */
+async function getReviews(id: string, page = 1, pageSize = 10): Promise<ReviewListVO> {
+  try {
+    const response = await service.get(`/api/reviews/${id}`, {
+      params: { page, pageSize }
+    });
+    if (response.data && response.data.code === 200) {
+      return response.data.data;
+    } else {
+      throw new Error(response.data.message || '获取评价列表失败');
+    }
+  } catch (error) {
+    console.error(`请求评价列表API时发生错误 (ID: ${id}):`, error);
+    throw error;
+  }
+}
+
 
 // --- 状态管理 ---
 const hotel = ref<HotelDetail | null>(null);
 const roomTypes = ref<RoomType[]>([]);
+const reviewsData = ref<ReviewListVO>({ total: 0, list: [] });
 const loading = ref(true);
 const error = ref<string | null>(null);
 
-// UI 相关的状态 (轮播图、标签页、房间选择)
+// UI 相关的状态
 const currentImageIndex = ref(0);
 type Tab = "overview" | "rooms" | "reviews";
 const activeTab = ref<Tab>("overview");
@@ -104,10 +141,10 @@ function selectRoom(roomId: number) {
 function confirmBooking() {
   alert(`预订成功，房型ID: ${selectedRoomId.value}`);
     router.push({
-    path: "/order/create", // 基础路径
+    path: "/order/create",
     query: {
-      hotelId: hotelId, // 从路由参数获取的酒店 ID（字符串类型，与原逻辑一致）
-      roomId: selectedRoomId.value, // 选中的房型 ID（数字类型，自动转为字符串）
+      hotelId: hotelId,
+      roomId: selectedRoomId.value,
     },
   });
 }
@@ -118,19 +155,18 @@ onMounted(async () => {
   loading.value = true;
   error.value = null;
   try {
-    // 使用 Promise.all 并行获取酒店详情和房型列表，提升加载速度
-    const [hotelData, roomTypesData] = await Promise.all([
+    const [hotelData, roomTypesData, reviewListData] = await Promise.all([
       getHotelDetails(hotelId),
-      getRoomTypes(hotelId)
+      getRoomTypes(hotelId),
+      getReviews(hotelId) // 添加获取评论的调用
     ]);
     hotel.value = hotelData;
     roomTypes.value = roomTypesData;
+    reviewsData.value = reviewListData;
   } catch (err) {
-    // 如果任何一个API请求失败，则捕获错误并更新UI
     error.value = "数据加载失败，请稍后重试。";
     console.error(err);
   } finally {
-    // 无论成功或失败，最后都将加载状态设置为false
     loading.value = false;
   }
 });
@@ -246,12 +282,41 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- 用户评价 -->
-        <div v-if="activeTab === 'reviews'" class="text-center text-neutral-500">
-          用户评价功能正在建设中...
+<!-- 用户评价 -->
+        <div v-if="activeTab === 'reviews'">
+            <!-- 修改点：检查 reviewsData.list 是否存在且有长度 -->
+            <div v-if="reviewsData && reviewsData.list && reviewsData.list.length > 0" class="space-y-6">
+                <!-- 修改点：遍历 reviewsData.list -->
+                <div v-for="review in reviewsData.list" :key="review.reviewId" class="flex gap-4 border-b pb-4 dark:border-neutral-800">
+                    <!-- 修改点：绑定 review.user.avatar -->
+                    <img :src="review.user.avatar" alt="用户头像" class="h-10 w-10 rounded-full bg-gray-200 dark:bg-neutral-800" />
+                    <div class="flex-1">
+                        <div class="flex items-center justify-between">
+                            <!-- 修改点：显示 review.user.name -->
+                            <span class="font-semibold">{{ review.user.name }}</span>
+                            <span class="text-xs text-neutral-500">{{ new Date(review.createdAt).toLocaleDateString() }}</span>
+                        </div>
+                        <div class="mt-1 flex items-center gap-1">
+                            <!-- rating 逻辑是正确的，无需修改 -->
+                            <svg v-for="i in 5" :key="i" class="h-4 w-4" :class="i <= review.rating ? 'text-yellow-400' : 'text-gray-300 dark:text-neutral-600'" fill="currentColor" viewBox="0 0 20 20">
+                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                            </svg>
+                        </div>
+                        <p class="mt-3 text-neutral-800 dark:text-neutral-200">{{ review.content }}</p>
+                        <!-- 修改点：检查并遍历 review.images -->
+                        <div v-if="review.images && review.images.length" class="mt-3 grid grid-cols-3 gap-2">
+                            <img v-for="(img, index) in review.images" :key="index" :src="img" alt="评价图片" class="aspect-square w-full rounded-md bg-gray-200 object-cover dark:bg-neutral-800" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div v-else class="text-center text-neutral-500">
+                暂无用户评价。
+            </div>
         </div>
-      </section>
 
+      </section>
+   
       <!-- 快速预订栏 -->
       <div class="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-6xl px-4 transition-transform duration-300 ease-out"
            :class="isQuickReserveBarOpen ? 'translate-y-0' : 'translate-y-full'">

@@ -1,5 +1,6 @@
 package com.reservation.service.impl;
 
+import com.aliyun.oss.OSS;
 import com.reservation.dto.request.ReviewSubmitRequest;
 import com.reservation.entity.HotelReview;
 import com.reservation.entity.Order;
@@ -14,12 +15,14 @@ import com.reservation.utils.BaseContext;
 import com.reservation.vo.ReviewListVO;
 import com.reservation.vo.ReviewVO;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -36,10 +39,24 @@ public class ReviewServiceImpl implements ReviewService {
     private ReviewImageMapper reviewImageMapper;
 
 
-    // 定义图片上传的目标路径。这里我们指向前端项目的 public/uploads 目录
-    // System.getProperty("user.dir") 获取的是项目根目录 (d:\IdeaProject\reservation)
-    private final String UPLOAD_DIR = System.getProperty("user.dir") + "/web/public/uploads/";
+    // 注入通过 OssConfig 创建的 OSS Bean
+    @Autowired
+    private OSS ossClient;
 
+    // 从 application.yml 注入配置
+    @Value("${aliyun.oss.bucket-name}")
+    private String bucketName;
+
+    @Value("${aliyun.oss.url-prefix}")
+    private String urlPrefix;
+
+
+    /**
+     * 使用阿里云OSS实现图片上传
+     * @param files 上传的文件数组
+     * @return 图片在OSS上的可访问URL列表
+     * @throws IOException
+     */
     @Override
     public List<String> uploadImages(MultipartFile[] files) throws IOException {
         if (files == null || files.length == 0) {
@@ -47,19 +64,13 @@ public class ReviewServiceImpl implements ReviewService {
         }
 
         List<String> imageUrls = new ArrayList<>();
-        File uploadDir = new File(UPLOAD_DIR);
-
-        // 检查上传目录是否存在，如果不存在则创建
-        if (!uploadDir.exists()) {
-            uploadDir.mkdirs();
-        }
 
         for (MultipartFile file : files) {
             if (file.isEmpty()) {
                 continue; // 跳过空文件
             }
 
-            // 1. 文件校验 (简单示例)
+            // 1. 文件校验 (逻辑保持不变)
             String originalFilename = file.getOriginalFilename();
             if (originalFilename == null || !(originalFilename.endsWith(".jpg") || originalFilename.endsWith(".png") || originalFilename.endsWith(".jpeg"))) {
                 throw new BusinessException("文件格式不正确，仅支持 jpg, png, jpeg");
@@ -68,22 +79,24 @@ public class ReviewServiceImpl implements ReviewService {
                 throw new BusinessException("文件大小不能超过5MB");
             }
 
-            // 2. 生成唯一文件名，防止重名覆盖
+            // 2. 生成唯一文件名 (逻辑保持不变)
             String fileExtension = originalFilename.substring(originalFilename.lastIndexOf("."));
-            String newFileName = UUID.randomUUID().toString() + fileExtension;
+            // 为了更好的管理，可以加上日期路径，例如 "images/2025/10/18/"
+            String newFileName = "images/" + UUID.randomUUID().toString() + fileExtension;
 
-            // 3. 创建目标文件
-            File destFile = new File(UPLOAD_DIR + newFileName);
+            try (InputStream inputStream = file.getInputStream()) {
+                // 3. 上传文件到OSS
+                // 参数：Bucket名称, 文件在Bucket中的完整路径名, 文件输入流
+                ossClient.putObject(bucketName, newFileName, inputStream);
+            } catch (Exception e) {
+                // 记录详细日志
+                // log.error("OSS文件上传失败", e);
+                throw new IOException("文件上传到云存储失败，请稍后重试", e);
+            }
 
-            // 4. 保存文件到目标位置
-            file.transferTo(destFile);
-
-            // 5. 拼接可访问的URL并添加到列表
-            // 前端访问时，public 目录下的内容会映射到根路径 /
-            // 所以 URL 是 /uploads/文件名
-            String accessibleUrl = "/uploads/" + newFileName;
+            // 4. 拼接可访问的URL并添加到列表
+            String accessibleUrl = urlPrefix + newFileName;
             imageUrls.add(accessibleUrl);
-
         }
 
         return imageUrls;

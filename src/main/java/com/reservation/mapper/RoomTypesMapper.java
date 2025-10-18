@@ -32,4 +32,8 @@ public interface RoomTypesMapper {
      */
     String selectNameById(Integer roomTypeId);
 
+    /**
+     * 根据房型ID列表，查询不重复的酒店ID列表
+     */
+    List<Long> findHotelIdsByRoomTypeIds(@Param("roomTypeIds") List<Long> roomTypeIds);
 }

@@ -1,5 +1,6 @@
 package com.reservation.service;
 
+import com.reservation.dto.request.AvailableHotelSearchRequest;
 import com.reservation.entity.Hotel;
 import com.reservation.utils.Result;
 import com.reservation.vo.HotelListVO;
@@ -28,4 +29,11 @@ public interface HotelService {
      * @return
      */
     Result<HotelDetailVO> getHotel(Integer hotel_id);
+
+    /**
+     * 按日期范围搜索可预订的酒店列表
+     * @param request 包含日期和其他筛选条件的请求对象
+     * @return 酒店列表及分页信息
+     */
+    Result<HotelListVO> getAvailableHotelList(AvailableHotelSearchRequest request);
 }

@@ -66,4 +66,22 @@ public interface HotelMapper {
      * @return 影响行数
      */
     int update(Hotel hotel);
+
+    /**
+     * 在可用酒店ID范围内，结合其他条件进行分页查询
+     */
+    List<Hotel> findAvailableHotelsPaginated(@Param("hotelIds") List<Long> hotelIds,
+                                             @Param("keyword") String keyword,
+                                             @Param("city") String city,
+                                             @Param("sortBy") String sortBy,
+                                             @Param("sortOrder") String sortOrder,
+                                             @Param("limit") int limit,
+                                             @Param("offset") int offset);
+
+    /**
+     * 在可用酒店ID范围内，结合其他条件计算总数
+     */
+    long countAvailableHotels(@Param("hotelIds") List<Long> hotelIds,
+                              @Param("keyword") String keyword,
+                              @Param("city") String city);
 }

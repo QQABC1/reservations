@@ -3,6 +3,7 @@ package com.reservation.controller;
 
 import com.reservation.dto.request.OrderSubmitRequest;
 import com.reservation.service.OrderService;
+import com.reservation.utils.BaseContext;
 import com.reservation.utils.Result;
 import com.reservation.vo.OrderPayVO;
 import com.reservation.vo.OrderSubmitVO;
@@ -60,7 +61,9 @@ public class OrderController {
     ) {
 
         // 从SecurityContext或Token中获取当前登录的用户ID
-        Integer currentUserId =(Integer) httpServletRequest.getAttribute("userId"); // 假设当前用户ID为1
+        String currentUserIdStr = (String) httpServletRequest.getAttribute("userId");
+        // 如果后续需要 Integer，再手动转换
+        Integer currentUserId = Integer.parseInt(currentUserIdStr); // 假设当前用户ID为1
         Result<Map<String,Object>> result = orderService.getUserOrders(currentUserId, status, page, pageSize);
         return ResponseEntity.status(200).body(result);
     }
@@ -72,7 +75,7 @@ public class OrderController {
     public Result<OrderVO> cancelOrder(@PathVariable Integer orderId, HttpServletRequest httpServletRequest) {
 
         // 获取当前登录的用户ID
-        Integer currentUserId =(Integer) httpServletRequest.getAttribute("userId");
+        Integer currentUserId = BaseContext.getCurrentId();
 
         return orderService.cancelOrder(currentUserId, orderId);
     }

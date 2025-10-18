@@ -55,6 +55,43 @@
           清除
         </button>
       </div>
+
+      <!-- 新增：按日期筛选 -->
+      <div class="mt-4 flex flex-wrap items-end gap-3 border-t pt-3 dark:border-neutral-800">
+        <div class="flex-grow">
+          <label for="dateFrom" class="text-sm font-medium text-neutral-600 dark:text-neutral-400">入住日期</label>
+          <input 
+            v-model="dateFrom" 
+            id="dateFrom" 
+            type="date" 
+            class="mt-1 w-full rounded-md border-gray-300 bg-white text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+          >
+        </div>
+        <div class="flex-grow">
+          <label for="dateTo" class="text-sm font-medium text-neutral-600 dark:text-neutral-400">离店日期</label>
+          <input 
+            v-model="dateTo" 
+            id="dateTo" 
+            type="date" 
+            class="mt-1 w-full rounded-md border-gray-300 bg-white text-sm shadow-sm focus:border-blue-500 focus:ring-blue-500 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300"
+          >
+        </div>
+        <div class="flex shrink-0 gap-2">
+            <button 
+                @click="handleDateSearch" 
+                class="rounded-md bg-gradient-to-r from-[#0E2EBF] to-[#5B2DAC] px-4 py-2 text-sm font-semibold text-white shadow transition-all hover:shadow-lg hover:brightness-110"
+            >
+                查找空房
+            </button>
+            <button 
+                v-if="dateFrom || dateTo" 
+                @click="clearDatesAndSearch" 
+                class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm text-gray-700 shadow-sm hover:bg-gray-100 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700"
+            >
+                清除
+            </button>
+        </div>
+      </div>
       
       <!-- 排序控件 -->
       <div class="mt-4 flex items-center justify-end gap-3 border-t pt-3 dark:border-neutral-800">
@@ -159,40 +196,52 @@ type Pagination = {
   perPage: number;
 };
 
-// **修改点: 增加 keyword 参数**
+// **修改点: 函数现在可以处理常规搜索和可用性搜索**
 async function fetchHotels(params: {
-  keyword?: string; // 新增
+  keyword?: string;
   page: number;
   perPage: number;
   city?: string;
   sortBy?: string;
   sortOrder?: string;
+  dateFrom?: string; // 新增
+  dateTo?: string;   // 新增
 }): Promise<{ items: Hotel[], pagination: Pagination }> {
   
+  let endpoint = '/api/hotels';
   const requestParams: Record<string, any> = {
       page: params.page,
       perPage: params.perPage,
       sortOrder: params.sortOrder,
   };
-  // **修改点: 按需添加参数**
+
+  // 如果提供了日期，则切换到可用性搜索API
+  if (params.dateFrom && params.dateTo) {
+    endpoint = '/api/hotels/available';
+    requestParams.dateFrom = params.dateFrom;
+    requestParams.dateTo = params.dateTo;
+  }
+
   if (params.keyword) requestParams.keyword = params.keyword;
   if (params.city) requestParams.city = params.city;
   if (params.sortBy) requestParams.sortBy = params.sortBy;
 
-  console.log('正在请求 /api/hotels, 参数:', requestParams);
+  console.log(`正在请求 ${endpoint}, 参数:`, requestParams);
 
   try {
-    const response = await service.get('/api/hotels', { params: requestParams });
+    const response = await service.get(endpoint, { params: requestParams });
     if (response.data && response.data.code === 200) {
       return {
         items: response.data.data.items,
         pagination: response.data.data.pagination,
       };
     } else {
-      throw new Error(response.data.message || '获取数据失败');
+      // 捕获后端返回的业务错误信息
+      const errorMessage = response.data?.message || '获取数据失败';
+      throw new Error(errorMessage);
     }
   } catch (error) {
-    console.error("请求酒店API时发生错误:", error);
+    console.error(`请求酒店API (${endpoint}) 时发生错误:`, error);
     throw error;
   }
 }
@@ -210,10 +259,12 @@ const loading = ref(false);
 const hasMore = ref(true);
 
 // -- 筛选与排序状态 --
-const searchQuery = ref(""); // **修改点: 此 ref 现在是激活的**
+const searchQuery = ref("");
 const selectedCity = ref("");
 const sortBy = ref("");
 const sortOrder = ref("desc");
+const dateFrom = ref(""); // 新增
+const dateTo = ref("");   // 新增
 const popularCities = ['北京', '上海', '三亚', '成都'];
 const sortOptions = [
   { label: '综合排序', value: '' },
@@ -231,13 +282,15 @@ async function loadMore() {
   loading.value = true;
   try {
     const data = await fetchHotels({
-      // **修改点: 传入搜索关键词**
+      // **修改点: 传入日期参数**
       keyword: searchQuery.value, 
       page: page.value,
       perPage,
       city: selectedCity.value,
       sortBy: sortBy.value,
       sortOrder: sortOrder.value,
+      dateFrom: dateFrom.value,
+      dateTo: dateTo.value,
     });
     
     hotels.value.push(...data.items);
@@ -267,6 +320,26 @@ function setSortBy(field: string) {
 
 function toggleSortOrder() {
   sortOrder.value = sortOrder.value === 'desc' ? 'asc' : 'desc';
+}
+
+// **新增: 日期搜索处理函数**
+function handleDateSearch() {
+  // 前端校验
+  if (dateFrom.value && dateTo.value && dateTo.value <= dateFrom.value) {
+    alert('离店日期必须晚于入住日期');
+    return;
+  }
+  if ((dateFrom.value && !dateTo.value) || (!dateFrom.value && dateTo.value)) {
+    alert('请同时选择入住和离店日期');
+    return;
+  }
+  resetAndLoad();
+}
+
+function clearDatesAndSearch() {
+  dateFrom.value = '';
+  dateTo.value = '';
+  resetAndLoad();
 }
 
 // --- 重置并加载数据 ---

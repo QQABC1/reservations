@@ -338,8 +338,10 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional
     public Result<OrderPayVO> payOrder(Integer orderId, HttpServletRequest httpServletRequest) {
-        // 1. 获取用户ID
-        Integer userId = (Integer) httpServletRequest.getAttribute("userId");
+        // 从SecurityContext或Token中获取当前登录的用户ID
+        String currentUserIdStr = (String) httpServletRequest.getAttribute("userId");
+        // 如果后续需要 Integer，再手动转换
+        Integer userId = Integer.parseInt(currentUserIdStr);
         if (userId == null) {
             throw new BusinessException("用户未登录");
         }
@@ -434,7 +436,7 @@ public class OrderServiceImpl implements OrderService {
 
         // 在这里可以添加释放库存的逻辑
         // ...
-
+        releaseStockForOrder(Long.valueOf(orderId));
         return Result.success("订单取消成功");
     }
 

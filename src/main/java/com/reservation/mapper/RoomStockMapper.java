@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDate;
+import java.util.List;
 
 @Mapper
 public interface RoomStockMapper {
@@ -30,4 +31,12 @@ public interface RoomStockMapper {
     @Update("UPDATE room_stock SET available_count = available_count + #{quantity} " +
             "WHERE room_type_id = #{roomTypeId} AND stock_date = #{stockDate}")
     void releaseStock(@Param("roomTypeId")Integer roomTypeId, @Param("stockDate") LocalDate date,   @Param("quantity") int quantity);
+    /**
+     * 查找在指定日期范围内，每一天都有可用库存的房型ID
+     * @param dateFrom 入住日期
+     * @param dateTo 离店日期 (SQL查询时不包含此日期)
+     * @param totalDays 总天数
+     * @return 可用的房型ID列表
+     */
+    List<Long> findAvailableRoomTypeIds(@Param("dateFrom") LocalDate dateFrom,  @Param("dateTo") LocalDate dateTo, @Param("totalDays") long totalDays);
 }

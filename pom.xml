@@ -75,6 +75,14 @@
             <artifactId>jjwt-api</artifactId>
             <version>0.11.5</version>
         </dependency>
+
+        <dependency>
+            <groupId>com.aliyun.oss</groupId>
+            <artifactId>aliyun-sdk-oss</artifactId>
+            <!-- 建议使用较新的稳定版本 -->
+            <version>3.15.1</version>
+        </dependency>
+
         <dependency>
             <groupId>io.jsonwebtoken</groupId>
             <artifactId>jjwt-impl</artifactId>
@@ -117,8 +125,7 @@
                 <artifactId>spring-boot-maven-plugin</artifactId>
                 <version>${spring-boot.version}</version>
                 <configuration>
-                    <mainClass>com.example.reservation.ReservationApplication</mainClass>
-                    <skip>true</skip>
+                    <mainClass>com.reservation.HotelReservationApplication</mainClass>
 
                 </configuration>
                 <executions>

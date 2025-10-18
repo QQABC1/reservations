@@ -33,8 +33,14 @@
         WHERE id = #{roomTypeId}
     </select>
 
-
-
+    <select id="findHotelIdsByRoomTypeIds" resultType="java.lang.Long">
+        SELECT DISTINCT hotel_id
+        FROM room_types
+        WHERE id IN
+        <foreach item="item" collection="roomTypeIds" open="(" separator="," close=")">
+            #{item}
+        </foreach>
+    </select>
 
 
 

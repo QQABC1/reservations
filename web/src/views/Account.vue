@@ -20,10 +20,10 @@ interface Order {
   dateFrom: string;
   dateTo: string;
   amount: number;
-  status: 'PENDING_PAYMENT' | 'BOOKED' | 'CANCELLED';
+  status: 'PENDING_PAYMENT' | 'BOOKED' | 'CANCELLED' | 'COMPLETED'; // 新增 'COMPLETED'
 }
 
-type StatusTab = '' | 'PENDING_PAYMENT' | 'BOOKED' | 'CANCELLED';
+type StatusTab = '' | 'PENDING_PAYMENT' | 'BOOKED' | 'CANCELLED' | 'COMPLETED'; // 新增 'COMPLETED'
 
 // --- 状态管理 ---
 const router = useRouter();
@@ -137,7 +137,103 @@ async function handleCancelOrder(orderId: number) {
   }
 }
 
-// --- UI 处理函数 ---
+// --- 评价功能状态与API ---
+
+// 评价模态框状态
+const isReviewModalOpen = ref(false);
+const reviewingOrderId = ref<number | null>(null);
+
+// 评价表单状态
+const reviewForm = ref({
+  rating: 0,
+  content: '',
+  imageUrls: [] as string[],
+});
+
+// 加载状态
+const isUploadingImages = ref(false);
+const isSubmittingReview = ref(false);
+
+// 3.1 上传评价图片
+async function handleImageSelection(event: Event) {
+  const input = event.target as HTMLInputElement;
+  if (!input.files || input.files.length === 0) return;
+
+  const formData = new FormData();
+  for (const file of input.files) {
+    formData.append('files', file);
+  }
+
+  isUploadingImages.value = true;
+  try {
+    const response = await service.post('/api/reviews/images/upload', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    // 注意：根据您提供的API文档，成功码是 0，但现有代码用的是 200。这里兼容两种情况。
+    if (response.data.code === 200 || response.data.code === 0) {
+      reviewForm.value.imageUrls.push(...response.data.data.imageUrls);
+    } else {
+      throw new Error(response.data.message);
+    }
+  } catch (err: any) {
+    alert('图片上传失败: ' + (err.message || '请稍后再试'));
+  } finally {
+    isUploadingImages.value = false;
+    // 清空 input 的值，以便用户可以重新选择相同的文件
+    input.value = '';
+  }
+}
+
+// 3.2 提交评价
+async function handleReviewSubmit() {
+  if (reviewForm.value.rating === 0) {
+    alert('请选择评分');
+    return;
+  }
+  if (!reviewForm.value.content.trim()) {
+    alert('请输入评价内容');
+    return;
+  }
+  if (!reviewingOrderId.value) return;
+
+  isSubmittingReview.value = true;
+  try {
+    const response = await service.post(`/api/reviews/orders/${reviewingOrderId.value}`, {
+      rating: reviewForm.value.rating,
+      content: reviewForm.value.content,
+      imageUrls: reviewForm.value.imageUrls,
+    });
+    if (response.data.code === 200 || response.data.code === 0) {
+      alert('评价发布成功！');
+      closeReviewModal();
+      // 可以在这里更新订单状态为 "已评价" 或重新拉取列表，但根据要求保持不变
+    } else {
+      throw new Error(response.data.message);
+    }
+  } catch (err: any) {
+    alert('评价提交失败: ' + (err.message || '请稍后再试'));
+  } finally {
+    isSubmittingReview.value = false;
+  }
+}
+
+// --- UI 处理函数 (新增部分) ---
+function openReviewModal(orderId: number) {
+  reviewingOrderId.value = orderId;
+  // 重置表单
+  reviewForm.value = { rating: 0, content: '', imageUrls: [] };
+  isReviewModalOpen.value = true;
+}
+
+function closeReviewModal() {
+  isReviewModalOpen.value = false;
+  reviewingOrderId.value = null;
+}
+
+function removeImage(indexToRemove: number) {
+    reviewForm.value.imageUrls.splice(indexToRemove, 1);
+}
+
 
 function toggleEditMode(edit: boolean) {
   isEditing.value = edit;
@@ -169,13 +265,13 @@ function handleLogout() {
     }
 }
 
-// 计算属性，用于美化状态显示
 const getStatusDisplay = computed(() => {
     return (status: Order['status']) => {
         const statuses = {
             PENDING_PAYMENT: { text: '待支付', class: 'border-yellow-400/50 bg-yellow-400/10 text-yellow-300' },
             BOOKED: { text: '已预订', class: 'border-green-400/50 bg-green-400/10 text-green-300' },
             CANCELLED: { text: '已取消', class: 'border-gray-500/50 bg-gray-500/10 text-gray-400' },
+            COMPLETED: { text: '已完成', class: 'border-blue-400/50 bg-blue-400/10 text-blue-300' } // 新增 COMPLETED 状态
         };
         return statuses[status] || statuses.CANCELLED;
     }
@@ -274,6 +370,7 @@ onMounted(() => {
                 <button @click="handleTabClick('PENDING_PAYMENT')" :class="[activeStatusTab === 'PENDING_PAYMENT' ? 'border-blue-500 text-blue-400' : 'border-transparent text-gray-400 hover:border-gray-500 hover:text-gray-200']" class="whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors">待支付</button>
                 <button @click="handleTabClick('BOOKED')" :class="[activeStatusTab === 'BOOKED' ? 'border-blue-500 text-blue-400' : 'border-transparent text-gray-400 hover:border-gray-500 hover:text-gray-200']" class="whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors">已预订</button>
                 <button @click="handleTabClick('CANCELLED')" :class="[activeStatusTab === 'CANCELLED' ? 'border-blue-500 text-blue-400' : 'border-transparent text-gray-400 hover:border-gray-500 hover:text-gray-200']" class="whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors">已取消</button>
+                <button @click="handleTabClick('COMPLETED')" :class="[activeStatusTab === 'COMPLETED' ? 'border-blue-500 text-blue-400' : 'border-transparent text-gray-400 hover:border-gray-500 hover:text-gray-200']" class="whitespace-nowrap border-b-2 px-1 py-3 text-sm font-medium transition-colors">已完成</button>
             </nav>
         </div>
 
@@ -299,10 +396,17 @@ onMounted(() => {
                             <span class="text-sm text-gray-400">订单总额</span>
                             <p class="font-bold text-xl text-blue-400">¥{{ order.amount.toFixed(2) }}</p>
                         </div>
-                        <div v-if="order.status === 'PENDING_PAYMENT'" class="flex gap-2">
-                           <button @click="handleCancelOrder(order.id)" class="rounded-md border border-gray-600 px-4 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-700">取消订单</button>
-                           <button @click="router.push(`/checkout?orderId=${order.id}`)" class="rounded-md bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-2 text-sm font-medium text-white shadow-lg transition-transform hover:scale-105">立即支付</button>
+                          <div class="flex gap-2">
+                           <div v-if="order.status === 'PENDING_PAYMENT'">
+                                <button @click="handleCancelOrder(order.id)" class="rounded-md border border-gray-600 px-4 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-gray-700">取消订单</button>
+                                <button @click="router.push(`/checkout?orderId=${order.id}`)" class="rounded-md bg-gradient-to-r from-blue-600 to-purple-600 px-4 py-2 text-sm font-medium text-white shadow-lg transition-transform hover:scale-105">立即支付</button>
+                           </div>
+                           <!-- 修改点：只有当订单状态为 'COMPLETED' 时才显示评价按钮 -->
+                           <div v-if="order.status === 'COMPLETED'">
+                               <button @click="openReviewModal(order.id)" class="rounded-md bg-gradient-to-r from-green-500 to-teal-500 px-4 py-2 text-sm font-medium text-white shadow-lg transition-transform hover:scale-105">发表评价</button>
+                           </div>
                         </div>
+                        
                     </div>
                 </div>
             </div>
@@ -316,6 +420,58 @@ onMounted(() => {
         </div>
       </section>
     </div>
+    <!-- 新增：评价模态框 -->
+      <div v-if="isReviewModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm" @click.self="closeReviewModal">
+        <div class="animate-fade-in-up w-full max-w-lg rounded-2xl border border-gray-700/50 bg-[#161d31] p-6 shadow-2xl">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xl font-bold text-white">发表评价</h2>
+            <button @click="closeReviewModal" class="text-gray-400 hover:text-white">&times;</button>
+          </div>
+
+          <!-- 评分 -->
+          <div class="mt-6">
+            <label class="text-sm font-medium text-gray-400">评分</label>
+            <div class="mt-2 flex items-center gap-2">
+              <button v-for="star in 5" :key="star" @click="reviewForm.rating = star" class="transition-transform hover:scale-110">
+                <svg class="h-7 w-7" :class="star <= reviewForm.rating ? 'text-yellow-400' : 'text-gray-600'" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- 评价内容 -->
+          <div class="mt-4">
+            <label for="reviewContent" class="text-sm font-medium text-gray-400">评价内容</label>
+            <textarea v-model="reviewForm.content" id="reviewContent" rows="4" placeholder="分享您的入住体验吧..." class="mt-2 w-full rounded-lg border-gray-600 bg-[#0A0F1A] p-3 text-gray-200 focus:border-blue-500 focus:ring-0"></textarea>
+          </div>
+
+          <!-- 图片上传 -->
+          <div class="mt-4">
+             <label class="text-sm font-medium text-gray-400">上传图片</label>
+             <div class="mt-2 flex items-center gap-3">
+                <!-- 图片预览 -->
+                <div v-for="(url, index) in reviewForm.imageUrls" :key="index" class="relative h-20 w-20 shrink-0">
+                    <img :src="url" class="h-full w-full rounded-md object-cover">
+                    <button @click="removeImage(index)" class="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-white text-xs">&times;</button>
+                </div>
+                <!-- 上传按钮 -->
+                <label v-if="reviewForm.imageUrls.length < 5" class="flex h-20 w-20 cursor-pointer flex-col items-center justify-center rounded-md border-2 border-dashed border-gray-600 text-gray-500 transition-colors hover:border-blue-500 hover:text-blue-400">
+                    <svg class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 4v16m8-8H4" /></svg>
+                    <span class="text-xs">{{ isUploadingImages ? '上传中' : '添加图片' }}</span>
+                    <input type="file" multiple accept="image/*" @change="handleImageSelection" :disabled="isUploadingImages" class="hidden">
+                </label>
+             </div>
+          </div>
+
+          <!-- 提交按钮 -->
+          <div class="mt-6 flex justify-end">
+            <button @click="handleReviewSubmit" :disabled="isSubmittingReview || isUploadingImages" class="rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg transition-transform hover:scale-105 disabled:cursor-not-allowed disabled:opacity-60">
+                {{ isSubmittingReview ? '提交中...' : '提交评价' }}
+            </button>
+          </div>
+        </div>
+      </div>
   </main>
 </template>
 

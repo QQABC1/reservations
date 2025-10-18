@@ -167,5 +167,42 @@
         FROM room_types rt
         WHERE rt.hotel_id = #{hotelId}
     </select>
-    
+
+    <!-- findAvailableHotelsPaginated 的实现 -->
+    <select id="findAvailableHotelsPaginated" resultType="com.reservation.entity.Hotel">
+        SELECT * FROM hotels
+        <where>
+            id IN
+            <foreach item="item" collection="hotelIds" open="(" separator="," close=")">
+                #{item}
+            </foreach>
+            <if test="keyword != null and keyword != ''">
+                AND name LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="city != null and city != ''">
+                AND city = #{city}
+            </if>
+        </where>
+        <if test="sortBy != null and sortBy != ''">
+            ORDER BY ${sortBy} ${sortOrder}
+        </if>
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <!-- countAvailableHotels 的实现 -->
+    <select id="countAvailableHotels" resultType="long">
+        SELECT COUNT(*) FROM hotels
+        <where>
+            id IN
+            <foreach item="item" collection="hotelIds" open="(" separator="," close=")">
+                #{item}
+            </foreach>
+            <if test="keyword != null and keyword != ''">
+                AND name LIKE CONCAT('%', #{keyword}, '%')
+            </if>
+            <if test="city != null and city != ''">
+                AND city = #{city}
+            </if>
+        </where>
+    </select>
 </mapper>

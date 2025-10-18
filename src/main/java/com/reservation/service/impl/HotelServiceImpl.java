@@ -1,8 +1,11 @@
 package com.reservation.service.impl;
 
+import com.reservation.dto.request.AvailableHotelSearchRequest;
 import com.reservation.entity.Hotel;
 import com.reservation.exception.BusinessException;
 import com.reservation.mapper.HotelMapper;
+import com.reservation.mapper.RoomStockMapper;
+import com.reservation.mapper.RoomTypesMapper;
 import com.reservation.service.HotelService;
 import com.reservation.utils.Result;
 import com.reservation.vo.HotelCardVO;
@@ -14,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.relational.core.sql.In;
 import org.springframework.stereotype.Service;
 
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -28,6 +32,8 @@ public class HotelServiceImpl implements HotelService {
     
     @Autowired
     private HotelMapper hotelMapper;
+    @Autowired private RoomStockMapper roomStockMapper;
+    @Autowired private RoomTypesMapper roomTypesMapper;
     @Autowired
     private RedisCacheClient redisCacheClient; // 注入我们的新工具类
 
@@ -159,6 +165,77 @@ public class HotelServiceImpl implements HotelService {
         vo.setHighlights(highlights);
 
         return Result.success("成功查询", vo);
+    }
+
+    @Override
+    public Result<HotelListVO> getAvailableHotelList(AvailableHotelSearchRequest request) {
+        // 1. 计算需要检查的总天数
+        long totalDays = ChronoUnit.DAYS.between(request.getDateFrom(), request.getDateTo());
+        if (totalDays <= 0) {
+            // 理论上在 Controller 层已校验，此处为防御性编程
+            return Result.success("");
+        }
+
+        // 2.【核心】从 RoomStockMapper 找出在此期间内完全可用的房型ID
+        List<Long> availableRoomTypeIds = roomStockMapper.findAvailableRoomTypeIds(
+                request.getDateFrom(),
+                request.getDateTo(),
+                totalDays
+        );
+
+        // 如果没有任何房型满足连续N天可用，直接返回空结果
+        if (availableRoomTypeIds == null || availableRoomTypeIds.isEmpty()) {
+            return Result.error( "没有可用的房间类型");
+        }
+
+        // 3. 根据可用的房型ID，获取不重复的酒店ID
+        List<Long> availableHotelIds = roomTypesMapper.findHotelIdsByRoomTypeIds(availableRoomTypeIds);
+
+        if (availableHotelIds == null || availableHotelIds.isEmpty()) {
+           return Result.error( "没有可用的酒店");
+        }
+
+        // 4. 使用可用酒店ID列表，结合其他筛选条件进行最终查询和分页
+        int offset = (request.getPage() - 1) * request.getPerPage();
+
+        List<Hotel> hotels = hotelMapper.findAvailableHotelsPaginated(
+                availableHotelIds, // 关键的过滤条件
+                request.getKeyword(),
+                request.getCity(),
+                request.getSortBy(),
+                request.getSortOrder(),
+                request.getPerPage(),
+                offset
+        );
+
+        long totalHotels = hotelMapper.countAvailableHotels(
+                availableHotelIds,
+                request.getKeyword(),
+                request.getCity()
+        );
+
+        // 5. 组装返回结果
+
+        // 5.1 复用已有的辅助方法，将 Hotel 实体列表转换为 VO 列表
+        List<HotelCardVO> hotelCardVOs = convertToHotelCardVOs(hotels);
+
+        // 5.2 计算总页数
+        int totalPages = (int) Math.ceil((double) totalHotels / request.getPerPage());
+
+        // 5.3 创建分页信息VO
+        PaginationVO pagination = new PaginationVO(
+                request.getPage(), // 当前页码
+                totalPages,        // 总页数
+                totalHotels,       // 总记录数
+                request.getPerPage() // 每页数量
+        );
+
+        // 5.4 创建最终的列表VO，并设置分页信息和酒店列表
+        HotelListVO hotelListVO = new HotelListVO();
+        hotelListVO.setPagination(pagination);
+        hotelListVO.setItems(hotelCardVOs);
+
+        return Result.success("查询可用酒店成功", hotelListVO);
     }
 
     /**
