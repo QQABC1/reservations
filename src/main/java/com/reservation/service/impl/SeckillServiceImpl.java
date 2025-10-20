@@ -1,18 +1,29 @@
 package com.reservation.service.impl;
 
+import com.reservation.dto.request.ActivityListRequest;
+import com.reservation.entity.CouponTemplate;
 import com.reservation.exception.BusinessException;
+import com.reservation.mapper.CouponTemplateMapper;
 import com.reservation.service.SeckillService;
 import com.reservation.utils.BaseContext;
+import com.reservation.vo.ActivityListVO;
+import com.reservation.vo.ActivityVO;
+import com.reservation.vo.PaginationVO;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
-
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInfo;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
 @Service
 public class SeckillServiceImpl implements SeckillService {
@@ -22,6 +33,9 @@ public class SeckillServiceImpl implements SeckillService {
 
     @Autowired
     private RedissonClient redissonClient; // 注入 Redisson 客户端
+
+    @Autowired
+    private CouponTemplateMapper couponTemplateMapper;
 
     // Redis Key 常量定义
     private static final String SECKILL_STOCK_KEY_PREFIX = "seckill:coupon:{activityId}:stock";
@@ -93,6 +107,74 @@ public class SeckillServiceImpl implements SeckillService {
                 lock.unlock();
             }
         }
+    }
+
+    @Override
+    public ActivityListVO getActivities(ActivityListRequest request) {
+        // 1. 参数校验
+        if (request.getPage() <= 0) {
+            request.setPage(1);
+        }
+        if (request.getPageSize() <= 0) {
+            request.setPageSize(10);
+        }
+
+        // 2. 启动分页
+        PageHelper.startPage(request.getPage(), request.getPageSize());
+
+        // 3. 从数据库查询活动基础信息
+        List<CouponTemplate> templates = couponTemplateMapper.findActiveActivities(request.getStatus());
+        PageInfo<CouponTemplate> pageInfo = new PageInfo<>(templates);
+
+        // 4. 组装VO，结合Redis获取实时库存
+        List<ActivityVO> activityVOs = templates.stream()
+                .map(this::convertToActivityVO)
+                .collect(Collectors.toList());
+
+        // 5. 组装分页信息
+        PaginationVO paginationVO = new PaginationVO(
+                pageInfo.getPageNum(),
+                pageInfo.getPageSize(),
+                pageInfo.getTotal(),
+                pageInfo.getPages()
+        );
+
+        return new ActivityListVO(paginationVO, activityVOs);
+    }
+
+    /**
+     * Helper method to convert Entity to VO and enrich with Redis data.
+     */
+    private ActivityVO convertToActivityVO(CouponTemplate template) {
+        ActivityVO vo = new ActivityVO();
+        // --- 手动映射所有属性 ---
+        vo.setActivityId(template.getId());
+        vo.setTitle(template.getTitle());
+        vo.setDiscountAmount(template.getDiscountAmount());
+        vo.setUsageThreshold(template.getUsageThreshold());
+        vo.setTotalQuantity(template.getTotalQuantity());
+
+        // 关键修复：手动将 template 的 seckillStartTime 赋值给 vo 的 startTime
+        vo.setStartTime(template.getSeckillStartTime());
+        vo.setEndTime(template.getSeckillEndTime());
+
+        // 4.1 获取实时库存
+        String stockKey = "seckill:coupon:" + template.getId() + ":stock";
+        String stockStr = stringRedisTemplate.opsForValue().get(stockKey);
+        // 如果Redis中没有库存信息（例如活动刚创建还未预热），则显示为0
+        vo.setStockLeft(stockStr != null ? Integer.parseInt(stockStr) : 0);
+
+        // 4.2 动态计算状态
+        LocalDateTime now = LocalDateTime.now();
+        if (now.isBefore(template.getSeckillStartTime())) {
+            vo.setStatus("UPCOMING");
+        } else if (now.isAfter(template.getSeckillEndTime())) {
+            vo.setStatus("ENDED");
+        } else {
+            vo.setStatus("IN_PROGRESS");
+        }
+
+        return vo;
     }
 
     /**

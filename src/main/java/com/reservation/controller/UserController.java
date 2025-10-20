@@ -2,10 +2,12 @@ package com.reservation.controller;
 
 import com.reservation.dto.request.LoginRequest;
 import com.reservation.dto.request.RegisterRequest;
+import com.reservation.dto.request.UserCouponListRequest;
 import com.reservation.dto.response.UserInfoResponse;
 import com.reservation.entity.User;
 import com.reservation.service.UserService;
 import com.reservation.utils.Result;
+import com.reservation.vo.UserCouponListVO;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -57,5 +59,16 @@ public class UserController {
     public ResponseEntity<Result<Object>> updateUserInfo(@RequestBody User user, HttpServletRequest request) {
         Result<Object> result = userService.updateUserInfo(user,request);
         return ResponseEntity.status(200).body(result);
+    }
+
+    /**
+     * 获取当前用户的优惠券列表
+     * @param request 包含分页和状态筛选参数
+     * @return 用户的优惠券列表
+     */
+    @GetMapping("/coupons")
+    public Result<UserCouponListVO> getUserCoupons(UserCouponListRequest request) {
+        UserCouponListVO data = userService.getUserCoupons(request);
+        return Result.success("查询成功", data);
     }
 }

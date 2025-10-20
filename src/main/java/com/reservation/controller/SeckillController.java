@@ -1,12 +1,11 @@
 package com.reservation.controller;
 
+import com.reservation.dto.request.ActivityListRequest;
 import com.reservation.service.SeckillService;
 import com.reservation.utils.Result;
+import com.reservation.vo.ActivityListVO;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api/seckill")
@@ -14,6 +13,17 @@ public class SeckillController {
 
     @Autowired
     private SeckillService seckillService;
+
+    /**
+     * 获取秒杀活动列表
+     * @param request 包含分页和筛选参数
+     * @return 分页的活动列表
+     */
+    @GetMapping("/activities")
+    public Result<ActivityListVO> getActivities(ActivityListRequest request) {
+        ActivityListVO data = seckillService.getActivities(request);
+        return Result.success("查询成功", data);
+    }
 
     /**
      * 抢购优惠券

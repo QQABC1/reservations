@@ -36,4 +36,6 @@ public class UserCoupon {
 
     // 记录更新时间（对应TIMESTAMP类型）
     private LocalDateTime updatedAt;
+
+    private LocalDateTime expiryDate;
 }

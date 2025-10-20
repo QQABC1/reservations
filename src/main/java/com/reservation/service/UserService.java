@@ -2,9 +2,11 @@ package com.reservation.service;
 
 import com.reservation.dto.request.LoginRequest;
 import com.reservation.dto.request.RegisterRequest;
+import com.reservation.dto.request.UserCouponListRequest;
 import com.reservation.dto.response.UserInfoResponse;
 import com.reservation.entity.User;
 import com.reservation.utils.Result;
+import com.reservation.vo.UserCouponListVO;
 
 import javax.servlet.http.HttpServletRequest;
 
@@ -37,4 +39,11 @@ public interface UserService {
      * @return
      */
     Result<Object> updateUserInfo(User user, HttpServletRequest request);
+
+    /**
+     * 获取当前用户的优惠券列表
+     * @param request 请求参数
+     * @return 用户的优惠券列表视图对象
+     */
+    UserCouponListVO getUserCoupons(UserCouponListRequest request);
 }

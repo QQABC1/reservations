@@ -28,6 +28,17 @@
             个人中心
           </a>
         </div>
+
+                  <!-- 新增的秒杀活动入口按钮 -->
+          <button 
+            @click="router.push('/couponflash')"
+            class="group inline-flex items-center justify-center gap-2 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 px-4 py-1.5 text-sm font-semibold text-white shadow-sm transition-all duration-300 ease-in-out hover:shadow-lg hover:shadow-orange-500/30 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2 dark:focus:ring-offset-neutral-900"
+          >
+            <svg class="h-4 w-4 transition-transform group-hover:scale-110" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 13.5l10.5-11.25L12 10.5h8.25L9.75 21.75 12 13.5H3.75z" />
+            </svg>
+            <span>限时秒杀</span>
+          </button>
       </div>
     </header>
 
@@ -174,7 +185,9 @@
 import { ref, onMounted, onUnmounted, watch } from 'vue';
 import { Mountain } from 'lucide-vue-next';
 import service from '@/utils/request'; // 假设您已封装好 axios 实例
+import { useRouter } from 'vue-router';
 
+const router = useRouter();
 // --- 类型定义 ---
 type Hotel = {
   id: number;

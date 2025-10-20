@@ -43,4 +43,6 @@ public class CouponTemplate {
 
     // 对应数据库中的 `cleanup_status` TINYINT 列
     private Integer cleanupStatus;
+
+    private Integer validDays;
 }

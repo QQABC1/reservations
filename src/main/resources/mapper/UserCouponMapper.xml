@@ -4,5 +4,28 @@
 
 
     <!-- 其他可能需要的SQL，如查询等 -->
-
+    <select id="findUserCouponsWithDetails" resultType="com.reservation.dto.UserCouponInfo">
+        SELECT
+        uc.id,
+        uc.user_id,
+        uc.coupon_template_id,
+        uc.status,
+        uc.grab_time,
+        uc.used_time,
+        uc.expiry_date, -- SELECT THE NEW FIELD
+        ct.title,
+        ct.discount_amount,
+        ct.usage_threshold
+        -- ct.seckill_end_time -- NO LONGER NEEDED
+        FROM
+        user_coupon uc
+        JOIN
+        coupon_template ct ON uc.coupon_template_id = ct.id
+        WHERE
+        uc.user_id = #{userId}
+        <if test="status != null">
+            AND uc.status = #{status}
+        </if>
+        ORDER BY uc.grab_time DESC
+    </select>
 </mapper>

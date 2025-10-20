@@ -1,23 +1,35 @@
 package com.reservation.service.impl;
 
+import com.github.pagehelper.PageHelper;
+import com.github.pagehelper.PageInfo;
+import com.reservation.dto.UserCouponInfo;
 import com.reservation.dto.request.LoginRequest;
 import com.reservation.dto.request.RegisterRequest;
+import com.reservation.dto.request.UserCouponListRequest;
 import com.reservation.dto.response.UserInfoResponse;
 import com.reservation.entity.User;
 import com.reservation.exception.BusinessException;
+import com.reservation.mapper.UserCouponMapper;
 import com.reservation.mapper.UserMapper;
 import com.reservation.service.UserService;
+import com.reservation.utils.BaseContext;
 import com.reservation.utils.JwtUtils;
 import com.reservation.utils.PasswordUtils;
 import com.reservation.utils.Result;
+import com.reservation.vo.PaginationVO;
+import com.reservation.vo.UserCouponListVO;
+import com.reservation.vo.UserCouponVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.relational.core.sql.In;
 import org.springframework.stereotype.Service;
 
 import javax.servlet.http.HttpServletRequest;
+import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 用户服务实现类
@@ -28,6 +40,9 @@ public class UserServiceImpl implements UserService {
     
     @Autowired
     private UserMapper userMapper;
+
+    @Autowired
+    private UserCouponMapper userCouponMapper;
     
     @Override
     public Result<UserInfoResponse> register(RegisterRequest request) {
@@ -125,12 +140,82 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Result<Object> updateUserInfo(User user, HttpServletRequest request) {
-        Integer userId = (Integer) request.getAttribute("userId");
+        Integer userId = BaseContext.getCurrentId();
         if(userId == null){
             throw new BusinessException("用户不存在");
         }
         user.setId(userId);
         userMapper.update(user);
         return Result.success("用户信息更新成功");
+    }
+
+    @Override
+    public UserCouponListVO getUserCoupons(UserCouponListRequest request) {
+        // 1. 获取当前登录用户ID
+        Integer userId = BaseContext.getCurrentId();
+
+        // 2. 根据请求状态映射数据库查询状态
+        Integer dbStatus = null;
+        String requestStatus = request.getStatus();
+        if ("USED".equalsIgnoreCase(requestStatus)) {
+            dbStatus = 1;
+        } else if ("UNUSED".equalsIgnoreCase(requestStatus) || "EXPIRED".equalsIgnoreCase(requestStatus)) {
+            // 查询未使用和已过期的，都需要先从db查出status=0的
+            dbStatus = 0;
+        }
+
+        // 3. 启动分页
+        PageHelper.startPage(request.getPage(), request.getPageSize());
+
+        // 4. 执行数据库查询
+        List<UserCouponInfo> couponInfos = userCouponMapper.findUserCouponsWithDetails(userId, dbStatus);
+
+        // 5. 转换并计算动态状态
+        List<UserCouponVO> couponVOs = couponInfos.stream()
+                .map(this::convertToUserCouponVO)
+                .collect(Collectors.toList());
+
+        // 6. 如果是查询已过期，需要进行二次过滤
+        if ("EXPIRED".equalsIgnoreCase(requestStatus)) {
+            couponVOs = couponVOs.stream()
+                    .filter(vo -> "EXPIRED".equals(vo.getStatus()))
+                    .collect(Collectors.toList());
+        }
+
+        // 7. 组装分页信息 (注意：PageInfo应该基于过滤前的数据创建，以保证分页准确)
+        PageInfo<UserCouponInfo> pageInfo = new PageInfo<>(couponInfos);
+        PaginationVO paginationVO = new PaginationVO(
+                pageInfo.getPageNum(),
+                pageInfo.getPageSize(),
+                pageInfo.getTotal(), // totalItems should reflect the count before filtering for "EXPIRED"
+                pageInfo.getPages()
+        );
+
+        return new UserCouponListVO(paginationVO, couponVOs);
+    }
+
+    private UserCouponVO convertToUserCouponVO(UserCouponInfo info) {
+        UserCouponVO vo = new UserCouponVO();
+        vo.setUserCouponId(info.getId());
+        vo.setTitle(info.getTitle());
+        vo.setDiscountAmount(info.getDiscountAmount());
+        vo.setUsageThreshold(info.getUsageThreshold());
+        vo.setGrabTime(info.getGrabTime());
+        vo.setUsedTime(info.getUsedTime());
+        // The expiry time now comes directly from the user_coupon table
+        vo.setExpiryTime(info.getExpiryDate());
+
+        // The status calculation logic is now based on expiry_date
+        if (info.getStatus() == 1) {
+            vo.setStatus("USED");
+        } else { // status is 0 (UNUSED in DB)
+            // Check against the coupon's specific expiry date
+            if (LocalDateTime.now().isAfter(info.getExpiryDate())) {
+                vo.setStatus("EXPIRED");
+            } else {
+                vo.setStatus("UNUSED");
+            }
+        }
+        return vo;
     }
 }

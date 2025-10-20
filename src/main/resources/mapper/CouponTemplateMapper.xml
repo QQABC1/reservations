@@ -3,7 +3,19 @@
 <mapper namespace="com.reservation.mapper.CouponTemplateMapper">
 
 
-
-    <!-- 其他可能需要的SQL，如插入、更新等 -->
-
+    <select id="findActiveActivities" resultType="com.reservation.entity.CouponTemplate">
+        SELECT *
+        FROM coupon_template
+        <where>
+            <!-- 只查询尚未结束的活动 -->
+            seckill_end_time > NOW()
+            <if test="status != null and status == 'UPCOMING'">
+                AND seckill_start_time > NOW()
+            </if>
+            <if test="status != null and status == 'IN_PROGRESS'">
+                AND seckill_start_time &lt;= NOW() AND seckill_end_time > NOW()
+            </if>
+        </where>
+        ORDER BY seckill_start_time ASC
+    </select>
 </mapper>

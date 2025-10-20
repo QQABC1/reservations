@@ -1,6 +1,8 @@
 package com.reservation.consumer;
 
+import com.reservation.entity.CouponTemplate;
 import com.reservation.entity.UserCoupon;
+import com.reservation.mapper.CouponTemplateMapper;
 import com.reservation.mapper.UserCouponMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +28,9 @@ public class SeckillMessageConsumer implements StreamListener<String, MapRecord<
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
 
+    @Autowired
+    private CouponTemplateMapper couponTemplateMapper;
+
     @Override
     public void onMessage(MapRecord<String, String, String> message) {
         Map<String, String> value = message.getValue();
@@ -36,13 +41,21 @@ public class SeckillMessageConsumer implements StreamListener<String, MapRecord<
             Long activityId = Long.parseLong(value.get("activityId"));
             long grabTimeMillis = Long.parseLong(value.get("grabTime"));
 
+            CouponTemplate template = couponTemplateMapper.findById(activityId); // Assuming you have a findById method
+            if (template == null || template.getValidDays() == null) {
+                // Log an error, could not process
+                // log.error("Cannot create coupon. Template or valid_days not found for activityId: {}", activityId);
+                return;
+            }
             UserCoupon userCoupon = new UserCoupon();
             userCoupon.setUserId(userId);
             userCoupon.setCouponTemplateId(activityId);
             userCoupon.setStatus(0); // 0:未使用
             userCoupon.setGrabTime(LocalDateTime.ofInstant(Instant.ofEpochMilli(grabTimeMillis), ZoneId.systemDefault()));
-
-            userCouponMapper.insert(userCoupon);
+            // 3. Calculate and set the expiry_date
+            LocalDateTime grabDateTime = userCoupon.getGrabTime();
+            LocalDateTime expiryDateTime = grabDateTime.plusDays(template.getValidDays());
+            userCoupon.setExpiryDate(expiryDateTime);
 
             // 手动确认消息 (ACK)，通知Stream该消息已被成功处理
             stringRedisTemplate.opsForStream().acknowledge(message.getStream(), "seckill-group", message.getId());

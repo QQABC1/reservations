@@ -48,4 +48,20 @@ public interface CouponTemplateMapper {
      */
     @Update("UPDATE coupon_template SET cleanup_status = #{status} WHERE id = #{id}")
     void updateCleanupStatusById(@Param("id") Long id, @Param("status") int status);
+
+    /**
+     * 根据状态查询有效的秒杀活动列表
+     * @param status 状态 (UPCOMING, IN_PROGRESS)
+     * @return 优惠券模板列表
+     */
+    List<CouponTemplate> findActiveActivities(String status);
+
+    /**
+     *
+     * @param id
+     * @return
+     */
+    @Select("SELECT * FROM coupon_template " +
+            "WHERE id = #{id} ")
+    CouponTemplate findById(@Param("id") Long id);
 }

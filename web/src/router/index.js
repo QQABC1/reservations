@@ -7,6 +7,8 @@ import HotelDetail from '@/views/HotelDetail.vue';
 import Order from '@/views/Order.vue';
 import { Check } from 'lucide-vue-next';
 import { createRouter, createWebHistory } from 'vue-router';
+import Coupon from '@/views/MyCoupons.vue';
+import  CouponFlashSale from '@/views/CouponFlashSale.vue'
 // 导入你的页面组件（示例，根据实际文件调整）
 
 
@@ -37,6 +39,15 @@ const routes = [
     path: '/account',
     component: () => import('@/views/Account.vue')
   },
+  {
+    path: '/mycoupon',
+    component: () => import('@/views/MyCoupons.vue')
+  },
+
+  {
+    path: '/couponflash',
+    component: () => import('@/views/CouponFlashSale.vue')
+  }
 
   // 可添加更多路由规则...
 ];
