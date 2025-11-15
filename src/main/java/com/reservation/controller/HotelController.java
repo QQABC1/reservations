@@ -1,11 +1,13 @@
 package com.reservation.controller;
 
 import com.reservation.dto.request.AvailableHotelSearchRequest;
+import com.reservation.dto.request.NearbyHotelRequest;
 import com.reservation.entity.Hotel;
 import com.reservation.service.HotelService;
 import com.reservation.utils.Result;
 import com.reservation.vo.HotelListVO;
 import com.reservation.vo.HotelDetailVO;
+import com.reservation.vo.NearbyHotelListVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -84,5 +86,14 @@ public class HotelController {
         Result<HotelListVO> result = hotelService.getAvailableHotelList(request);
         return ResponseEntity.ok(result);
 
+    }
+
+    @GetMapping("/nearby")
+    public ResponseEntity<Result<NearbyHotelListVO>> getNearbyHotels(NearbyHotelRequest request) {
+        if (request.getLatitude() == null || request.getLongitude() == null || request.getRadius() == null) {
+            return ResponseEntity.badRequest().body(Result.error("请求参数无效，latitude, longitude 和 radius 不能为空", 400));
+        }
+        NearbyHotelListVO data = hotelService.getNearbyHotels(request);
+        return ResponseEntity.ok(Result.success("查询成功", data));
     }
 }

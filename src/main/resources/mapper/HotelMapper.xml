@@ -18,6 +18,8 @@
         <result column="description" property="description"/>
         <result column="active" property="active"/>
         <result column="tags" property="tags"/>
+        <result column="longitude" property="longitude"/>
+        <result column="latitude" property="latitude"/>
         <result column="created_at" property="createdAt"/>
         <result column="updated_at" property="updatedAt"/>
     </resultMap>
@@ -72,6 +74,18 @@
             </otherwise>
         </choose>
         LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="findAllWithLocation" resultType="com.reservation.entity.Hotel">
+        SELECT id, longitude, latitude FROM hotels WHERE longitude IS NOT NULL AND latitude IS NOT NULL AND active = 1
+    </select>
+
+    <select id="findHotelsByIds" resultMap="HotelResultMap">
+        SELECT * FROM hotels
+        WHERE id IN
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
     </select>
     
     <!-- 查询酒店总数 -->

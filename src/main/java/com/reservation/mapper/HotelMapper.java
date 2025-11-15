@@ -84,4 +84,8 @@ public interface HotelMapper {
     long countAvailableHotels(@Param("hotelIds") List<Long> hotelIds,
                               @Param("keyword") String keyword,
                               @Param("city") String city);
+
+    List<Hotel> findAllWithLocation();
+
+    List<Hotel> findHotelsByIds(@Param("ids") List<Integer> ids);
 }

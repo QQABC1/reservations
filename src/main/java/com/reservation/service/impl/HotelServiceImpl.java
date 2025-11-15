@@ -1,6 +1,7 @@
 package com.reservation.service.impl;
 
 import com.reservation.dto.request.AvailableHotelSearchRequest;
+import com.reservation.dto.request.NearbyHotelRequest;
 import com.reservation.entity.Hotel;
 import com.reservation.exception.BusinessException;
 import com.reservation.mapper.HotelMapper;
@@ -12,8 +13,18 @@ import com.reservation.vo.HotelCardVO;
 import com.reservation.vo.HotelListVO;
 import com.reservation.vo.PaginationVO;
 import com.reservation.vo.HotelDetailVO;
+import com.reservation.vo.HotelCardWithDistanceVO;
+import com.reservation.vo.NearbyHotelListVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.geo.Circle;
+import org.springframework.data.geo.Distance;
+import org.springframework.data.geo.GeoResult;
+import org.springframework.data.geo.GeoResults;
+import org.springframework.data.geo.Metrics;
+import org.springframework.data.geo.Point;
+import org.springframework.data.redis.connection.RedisGeoCommands;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.relational.core.sql.In;
 import org.springframework.stereotype.Service;
 
@@ -36,6 +47,8 @@ public class HotelServiceImpl implements HotelService {
     @Autowired private RoomTypesMapper roomTypesMapper;
     @Autowired
     private RedisCacheClient redisCacheClient; // 注入我们的新工具类
+    @Autowired
+    private StringRedisTemplate stringRedisTemplate;
 
     public static final String CACHE_HOTEL_LIST_KEY_PREFIX = "cache:hotel:list:";
     public static final long CACHE_HOTEL_LIST_TTL = 30L;
@@ -283,5 +296,70 @@ public class HotelServiceImpl implements HotelService {
         }
         
         return result;
+    }
+
+    @Override
+    public NearbyHotelListVO getNearbyHotels(NearbyHotelRequest request) {
+        Point userPoint = new Point(request.getLongitude(), request.getLatitude());
+        Distance radius = new Distance(request.getRadius(), Metrics.KILOMETERS);
+        Circle circle = new Circle(userPoint, radius);
+        RedisGeoCommands.GeoRadiusCommandArgs args = RedisGeoCommands.GeoRadiusCommandArgs.newGeoRadiusArgs()
+                .includeDistance()
+                .sortAscending();
+        GeoResults<RedisGeoCommands.GeoLocation<String>> results = stringRedisTemplate.opsForGeo()
+                .radius(LocationServiceImpl.HOTEL_GEO_KEY, circle, args);
+        if (results == null || results.getContent().isEmpty()) {
+            PaginationVO pagination = new PaginationVO(1, 0, 0L, 0);
+            return new NearbyHotelListVO(pagination, java.util.Collections.emptyList());
+        }
+        java.util.List<Integer> hotelIds = new java.util.ArrayList<>();
+        java.util.Map<Integer, Double> distanceMap = new java.util.HashMap<>();
+        for (GeoResult<RedisGeoCommands.GeoLocation<String>> r : results) {
+            Integer hotelId = Integer.parseInt(r.getContent().getName());
+            hotelIds.add(hotelId);
+            distanceMap.put(hotelId, r.getDistance().getValue());
+        }
+        java.util.List<Hotel> hotelsFromDb = hotelMapper.findHotelsByIds(hotelIds);
+        java.util.Map<Integer, HotelCardWithDistanceVO> hotelVoMap = new java.util.HashMap<>();
+        for (Hotel hotel : hotelsFromDb) {
+            HotelCardWithDistanceVO vo = new HotelCardWithDistanceVO();
+            vo.setId(hotel.getId());
+            vo.setName(hotel.getName());
+            vo.setAddress(hotel.getAddress());
+            vo.setRating(hotel.getRating());
+            vo.setPriceCurrent(hotel.getPriceCurrent());
+            vo.setImageUrl(hotel.getImageUrl());
+            if (hotel.getTags() != null && !hotel.getTags().isEmpty()) {
+                vo.setTags(java.util.Arrays.asList(hotel.getTags().split(",")));
+            } else {
+                vo.setTags(new java.util.ArrayList<>());
+            }
+            Double d = distanceMap.get(hotel.getId());
+            if (d != null) {
+                vo.setDistanceKm(Math.round(d * 100.0) / 100.0);
+            }
+            hotelVoMap.put(vo.getId(), vo);
+        }
+        java.util.List<HotelCardWithDistanceVO> sortedHotelVos = new java.util.ArrayList<>();
+        for (Integer id : hotelIds) {
+            HotelCardWithDistanceVO vo = hotelVoMap.get(id);
+            if (vo != null) sortedHotelVos.add(vo);
+        }
+        if ("rating".equalsIgnoreCase(request.getSortBy())) {
+            sortedHotelVos.sort(java.util.Comparator.comparing(HotelCardWithDistanceVO::getRating, java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        } else if ("price".equalsIgnoreCase(request.getSortBy())) {
+            sortedHotelVos.sort(java.util.Comparator.comparing(HotelCardWithDistanceVO::getPriceCurrent));
+        }
+        int totalItems = sortedHotelVos.size();
+        int pageStart = (request.getPage() - 1) * request.getPageSize();
+        int pageEnd = Math.min(pageStart + request.getPageSize(), totalItems);
+        int totalPages = (int) Math.ceil(totalItems / (double) request.getPageSize());
+        if (pageStart >= totalItems) {
+            PaginationVO pagination = new PaginationVO(request.getPage(), totalPages, (long) totalItems, request.getPageSize());
+            return new NearbyHotelListVO(pagination, java.util.Collections.emptyList());
+        }
+        java.util.List<HotelCardWithDistanceVO> paginatedList = sortedHotelVos.subList(pageStart, pageEnd);
+        PaginationVO pagination = new PaginationVO(request.getPage(), totalPages, (long) totalItems, request.getPageSize());
+        return new NearbyHotelListVO(pagination, paginatedList);
     }
 }

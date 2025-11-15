@@ -21,6 +21,8 @@ public class Hotel {
     private String description;
     private Boolean active;
     private String tags; // 存储为字符串，用逗号分隔
+    private Double longitude;
+    private Double latitude;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
@@ -138,6 +140,22 @@ public class Hotel {
 
     public void setTags(String tags) {
         this.tags = tags;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
     }
 
     public LocalDateTime getCreatedAt() {

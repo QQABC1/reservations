@@ -1,10 +1,12 @@
 package com.reservation.service;
 
 import com.reservation.dto.request.AvailableHotelSearchRequest;
+import com.reservation.dto.request.NearbyHotelRequest;
 import com.reservation.entity.Hotel;
 import com.reservation.utils.Result;
 import com.reservation.vo.HotelListVO;
 import com.reservation.vo.HotelDetailVO;
+import com.reservation.vo.NearbyHotelListVO;
 
 /**
  * 酒店服务接口
@@ -36,4 +38,6 @@ public interface HotelService {
      * @return 酒店列表及分页信息
      */
     Result<HotelListVO> getAvailableHotelList(AvailableHotelSearchRequest request);
+
+    NearbyHotelListVO getNearbyHotels(NearbyHotelRequest request);
 }
