@@ -88,4 +88,6 @@ public interface HotelMapper {
     List<Hotel> findAllWithLocation();
 
     List<Hotel> findHotelsByIds(@Param("ids") List<Integer> ids);
+
+    void updateById(Hotel hotel);
 }

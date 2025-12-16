@@ -1,6 +1,7 @@
 package com.reservation.service.impl;
 
 import com.reservation.dto.request.AvailableHotelSearchRequest;
+import com.reservation.dto.request.HotelUpdateRequest;
 import com.reservation.dto.request.NearbyHotelRequest;
 import com.reservation.entity.Hotel;
 import com.reservation.exception.BusinessException;
@@ -17,6 +18,9 @@ import com.reservation.vo.HotelCardWithDistanceVO;
 import com.reservation.vo.NearbyHotelListVO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.geo.Circle;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.GeoResult;
@@ -28,11 +32,14 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.relational.core.sql.In;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import com.reservation.utils.RedisCacheClient;
+import org.springframework.transaction.annotation.Transactional;
+
 import java.util.concurrent.TimeUnit;
 /**
  * 酒店服务实现类
@@ -49,6 +56,16 @@ public class HotelServiceImpl implements HotelService {
     private RedisCacheClient redisCacheClient; // 注入我们的新工具类
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
+
+    /**
+     * 关键点 1：注入自身代理对象
+     * 为什么？因为在同一个类中直接调用 this.method() 会绕过 Spring 的 AOP 代理，
+     * 导致 @Cacheable 注解失效。注入 self 后，调用 self.method() 就会经过代理，触发缓存逻辑。
+     * 加上 @Lazy 是为了防止循环依赖报错。
+     */
+    @Autowired
+    @Lazy
+    private HotelService self;
 
     public static final String CACHE_HOTEL_LIST_KEY_PREFIX = "cache:hotel:list:";
     public static final long CACHE_HOTEL_LIST_TTL = 30L;
@@ -144,32 +161,63 @@ public class HotelServiceImpl implements HotelService {
      */
     @Override
     public Result<HotelDetailVO> getHotel(Integer hotel_id) {
-        Hotel hotel = hotelMapper.findById(hotel_id);
-        if (hotel == null) {
+        // 调用带有缓存功能的方法（注意是调用 self.xxx）
+        HotelDetailVO vo = self.getHotelDetailData(hotel_id);
+
+        // 缓存层返回 null，说明数据库里也没这个酒店
+        if (vo == null) {
+            // 这里抛出异常，拦截器会处理，返回错误信息给前端
+            // 此时缓存中已经存了 null 值，下次请求不会再查数据库
             throw new BusinessException("酒店不存在");
         }
 
-        // 计算最低价
-        java.math.BigDecimal minPrice = hotelMapper.findMinRoomPriceByHotelId(hotel_id);
+        return Result.success("成功查询", vo);
+    }
+    /**
+     * 关键点 2：实际的数据查询方法
+     * 负责：查库 -> 组装 VO
+     * 亮点：
+     * 1. @Cacheable: 开启多级缓存 (L1 Caffeine -> L2 Redis -> DB)
+     * 2. 返回 null: 当酒店不存在时返回 null，配合 MultiLevelCache 缓存空值，完美解决缓存穿透。
+     *
+     * 注意：这个方法需要在 HotelService 接口中定义，或者修饰符为 public 才能被 AOP 拦截（取决于代理模式）
+     * 建议在 HotelService 接口中也添加这个方法定义。
+     */
+    @Override // 确保在 Interface 中添加了此方法定义
+    @Cacheable(value = "hotel", key = "#hotel_id")
+    public HotelDetailVO getHotelDetailData(Integer hotel_id) {
+        // 1. 查询数据库实体
+        Hotel hotel = hotelMapper.findById(hotel_id);
+
+        // 数据库没有，直接返回 null，让缓存层记录这个空值
+        if (hotel == null) {
+            return null;
+        }
+
+        // 2. 计算最低价 (聚合查询，也是昂贵操作，缓存后收益大)
+        BigDecimal minPrice = hotelMapper.findMinRoomPriceByHotelId(hotel_id);
         if (minPrice == null) {
             minPrice = hotel.getPriceCurrent();
         }
 
-        // 组装详情VO
+        // 3. 组装详情 VO (原有逻辑)
         HotelDetailVO vo = new HotelDetailVO();
         vo.setId(hotel.getId());
         vo.setName(hotel.getName());
         vo.setAddress(hotel.getAddress());
         vo.setTodayMinPrice(minPrice);
 
-        java.util.List<String> images = new java.util.ArrayList<>();
+        // 处理图片
+        List<String> images = new ArrayList<>();
         if (hotel.getImageUrl() != null && !hotel.getImageUrl().isEmpty()) images.add(hotel.getImageUrl());
         if (hotel.getImageUrl2() != null && !hotel.getImageUrl2().isEmpty()) images.add(hotel.getImageUrl2());
         if (hotel.getImageUrl3() != null && !hotel.getImageUrl3().isEmpty()) images.add(hotel.getImageUrl3());
         vo.setImages(images);
 
-        java.util.List<String> highlights = new java.util.ArrayList<>();
+        // 处理亮点
+        List<String> highlights = new ArrayList<>();
         if (hotel.getDescription() != null && !hotel.getDescription().trim().isEmpty()) {
+            // 支持中文逗号和英文逗号分割
             for (String item : hotel.getDescription().split("，|,")) {
                 String t = item.trim();
                 if (!t.isEmpty()) highlights.add(t);
@@ -177,7 +225,7 @@ public class HotelServiceImpl implements HotelService {
         }
         vo.setHighlights(highlights);
 
-        return Result.success("成功查询", vo);
+        return vo;
     }
 
     @Override
@@ -361,5 +409,37 @@ public class HotelServiceImpl implements HotelService {
         java.util.List<HotelCardWithDistanceVO> paginatedList = sortedHotelVos.subList(pageStart, pageEnd);
         PaginationVO pagination = new PaginationVO(request.getPage(), totalPages, (long) totalItems, request.getPageSize());
         return new NearbyHotelListVO(pagination, paginatedList);
+    }
+
+    /**
+     * 更新酒店信息
+     *
+     * @CacheEvict 原理解析：
+     * 1. value = "hotel": 指定操作名为 "hotel" 的 Cache 实例
+     * 2. key = "#id": 指定要删除的缓存 Key (传入 Integer id=1，key 就是 1)
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class) // 保证数据库操作的原子性
+    @CacheEvict(value = "hotel", key = "#id")
+    public void updateHotel(Integer id, HotelUpdateRequest request) {
+        // 1. 检查酒店是否存在
+        // 注意：hotelMapper.selectById 需要支持 Integer 参数
+        Hotel hotel = hotelMapper.findById(id);
+        if (hotel == null) {
+            throw new BusinessException("酒店不存在");
+        }
+
+        log.info("开始更新酒店信息, id={}", id);
+
+        // 2. 更新实体对象
+        if (request.getName() != null) hotel.setName(request.getName());
+        if (request.getAddress() != null) hotel.setAddress(request.getAddress());
+        if (request.getDescription() != null) hotel.setDescription(request.getDescription());
+        if (request.getImageUrl() != null) hotel.setImageUrl(request.getImageUrl());
+
+        // 3. 更新数据库
+        hotelMapper.updateById(hotel);
+
+        log.info("数据库更新完成，AOP 将自动触发缓存清理...");
     }
 }

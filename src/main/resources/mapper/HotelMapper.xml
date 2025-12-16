@@ -219,4 +219,18 @@
             </if>
         </where>
     </select>
+
+    <!-- 更新酒店信息 -->
+    <update id="updateById" parameterType="com.reservation.entity.Hotel">
+        UPDATE hotels
+        <set>
+            <if test="name != null">name = #{name},</if>
+            <if test="address != null">address = #{address},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="imageUrl != null">image_url = #{imageUrl},</if>
+            <!-- 这里可以根据需要添加更多字段 -->
+            updated_at = NOW()
+        </set>
+        WHERE id = #{id}
+    </update>
 </mapper>

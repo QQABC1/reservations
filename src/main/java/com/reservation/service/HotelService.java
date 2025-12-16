@@ -1,6 +1,7 @@
 package com.reservation.service;
 
 import com.reservation.dto.request.AvailableHotelSearchRequest;
+import com.reservation.dto.request.HotelUpdateRequest;
 import com.reservation.dto.request.NearbyHotelRequest;
 import com.reservation.entity.Hotel;
 import com.reservation.utils.Result;
@@ -26,11 +27,13 @@ public interface HotelService {
     Result<HotelListVO> getHotelList(String keyword, Integer page, Integer perPage, String city, String sortBy, String sortOrder);
 
     /**
-     *
+     *酒店详情页面获取
      * @param hotel_id
      * @return
      */
     Result<HotelDetailVO> getHotel(Integer hotel_id);
+    // 以便 AOP 代理能正常工作
+    HotelDetailVO getHotelDetailData(Integer hotel_id);
 
     /**
      * 按日期范围搜索可预订的酒店列表
@@ -40,4 +43,12 @@ public interface HotelService {
     Result<HotelListVO> getAvailableHotelList(AvailableHotelSearchRequest request);
 
     NearbyHotelListVO getNearbyHotels(NearbyHotelRequest request);
+
+    /**
+     * 更新酒店信息并清理缓存
+     * @param id 酒店ID (Integer)
+     * @param request 更新内容
+     */
+    void updateHotel(Integer id, HotelUpdateRequest request);
+
 }
