@@ -1,0 +1,23 @@
+filebeat.inputs:
+  - type: log
+    enabled: true
+    paths:
+      - /usr/share/filebeat/logs/*.json  # 容器内的日志路径
+
+    # ==================== 关键：JSON 解析配置 ====================
+    json.keys_under_root: true   # 将 JSON 字段提取到根节点 (例如 json.traceId 变成 traceId)
+    json.overwrite_keys: true    # 如果有冲突，优先使用日志里的字段
+    json.add_error_key: true     # 如果解析失败，添加一个 error 字段
+    # ==========================================================
+
+# ==================== Output 配置 ====================
+output.elasticsearch:
+  hosts: ["elasticsearch:9200"]
+  # 自定义索引名称 (如果不配置，默认是 filebeat-7.17.10-日期)
+  index: "hotel-logs-%{+yyyy.MM.dd}"
+
+# ==================== 索引模板配置 ====================
+# 为了让自定义索引名称生效，必须关闭默认的 ILM (索引生命周期管理)
+setup.ilm.enabled: false
+setup.template.name: "hotel-logs"
+setup.template.pattern: "hotel-logs-*"

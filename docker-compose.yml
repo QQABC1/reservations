@@ -1,0 +1,54 @@
+services:
+  # Elasticsearch (保持不变)
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:7.17.10
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+      - "cluster.routing.allocation.disk.threshold_enabled=false"
+    ports:
+      - "9200:9200"
+    networks:
+      - elk-net
+
+  # Kibana (保持不变)
+  kibana:
+    image: docker.elastic.co/kibana/kibana:7.17.10
+    container_name: kibana
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      # 告警功能加密密钥
+      - XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY}
+
+      # 报表功能加密密钥 (复用同一个 key 即可)
+      - XPACK_REPORTING_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY}
+
+      # 安全功能加密密钥 (复用同一个 key 即可)
+      - XPACK_SECURITY_ENCRYPTIONKEY=${KIBANA_ENCRYPTION_KEY}
+    depends_on:
+      - elasticsearch
+    networks:
+      - elk-net
+
+  # ==================== 替换部分：Filebeat ====================
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:7.17.10
+    container_name: filebeat
+    user: root # 使用 root 权限以读取日志文件
+    command: filebeat -e --strict.perms=false # -e 输出日志到控制台，关闭严格权限检查
+    volumes:
+      # 1. 挂载配置文件 (只读)
+      - ./filebeat/filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      # 2. 挂载日志目录 (将宿主机的 logs 映射到容器内)
+      - ./logs:/usr/share/filebeat/logs:ro
+    depends_on:
+      - elasticsearch
+    networks:
+      - elk-net
+
+networks:
+  elk-net:
+    driver: bridge

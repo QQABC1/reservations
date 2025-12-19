@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- 关键修复：手动注册 Spring Boot 的颜色转换器 -->
+    <conversionRule conversionWord="clr" converterClass="org.springframework.boot.logging.logback.ColorConverter" />
+    <conversionRule conversionWord="wex" converterClass="org.springframework.boot.logging.logback.WhitespaceThrowableProxyConverter" />
+    <conversionRule conversionWord="wEx" converterClass="org.springframework.boot.logging.logback.ExtendedWhitespaceThrowableProxyConverter" />
+    <!-- 定义日志文件路径 -->
+    <property name="LOG_PATH" value="./logs"/>
+
+    <!-- ========================================== -->
+    <!-- ========================================== -->
+    <!-- Appender 定义 -->
+    <!-- ========================================== -->
+
+    <!-- 1. 控制台输出 (开发环境主力，人类可读) -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <!-- 格式化输出：增加了颜色高亮(%clr)，模仿 Spring Boot 默认风格，同时保留了你的 TraceId -->
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %clr(%-5level) [%thread] %clr([%X{traceId}]){yellow} %logger{36} - %msg%n</pattern>
+        </encoder>
+    </appender>
+
+    <!-- 2. 文件输出 (生产环境主力，JSON 格式给 EFK) -->
+    <appender name="FILE_JSON" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/app.json</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.TimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/app.%d{yyyy-MM-dd}.json</fileNamePattern>
+            <maxHistory>7</maxHistory>
+        </rollingPolicy>
+
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <includeMdc>true</includeMdc>
+            <customFields>{"appname":"hotel-reservation"}</customFields>
+        </encoder>
+    </appender>
+
+    <!-- ========================================== -->
+    <!-- 环境区分配置 (核心修改) -->
+    <!-- ========================================== -->
+
+    <!-- 开发环境 (dev) 或 默认环境: 只打控制台，不写文件 -->
+     这样你在 IDEA 里跑的时候，就不会生成 logs 文件夹干扰你了
+    <springProfile name="dev, default">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+        </root>
+    </springProfile>
+
+    <!-- 修改为：在所有环境（dev, default, prod）都写文件 -->
+    <springProfile name="prod">
+        <root level="INFO">
+            <appender-ref ref="CONSOLE"/>
+            <appender-ref ref="FILE_JSON"/> <!-- 关键是这一行 -->
+        </root>
+    </springProfile>
+
+</configuration>

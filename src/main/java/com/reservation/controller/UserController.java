@@ -8,6 +8,8 @@ import com.reservation.entity.User;
 import com.reservation.service.UserService;
 import com.reservation.utils.Result;
 import com.reservation.vo.UserCouponListVO;
+import lombok.extern.slf4j.Slf4j;
+import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -17,6 +19,7 @@ import javax.servlet.http.HttpServletRequest;
 /**
  * 用户控制器
  */
+@Slf4j
 @RestController
 @RequestMapping("/api/auth")
 public class UserController {
