@@ -46,4 +46,10 @@ public interface UserService {
      * @return 用户的优惠券列表视图对象
      */
     UserCouponListVO getUserCoupons(UserCouponListRequest request);
+
+    // 刷新 Token 接口
+    Result<Object> refreshToken(String refreshToken);
+
+    // 退出登录接口
+    Result<Object> logout();
 }

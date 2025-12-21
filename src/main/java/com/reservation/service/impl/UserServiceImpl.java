@@ -19,8 +19,11 @@ import com.reservation.utils.Result;
 import com.reservation.vo.PaginationVO;
 import com.reservation.vo.UserCouponListVO;
 import com.reservation.vo.UserCouponVO;
+import io.jsonwebtoken.Claims;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.relational.core.sql.In;
 import org.springframework.stereotype.Service;
 
@@ -29,6 +32,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 /**
@@ -41,9 +45,17 @@ public class UserServiceImpl implements UserService {
     @Autowired
     private UserMapper userMapper;
 
+
+
     @Autowired
     private UserCouponMapper userCouponMapper;
-    
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
+
+    // Redis Key 前缀
+    private static final String LOGIN_TOKEN_KEY_PREFIX = "login:token:";
+
     @Override
     public Result<UserInfoResponse> register(RegisterRequest request) {
         // 参数验证
@@ -103,9 +115,17 @@ public class UserServiceImpl implements UserService {
         if (!PasswordUtils.verifyPassword(request.getPassword(), user.getPasswordHash())) {
             throw new BusinessException("邮箱或密码不正确");
         }
-        
-        // 生成JWT Token
-        String token = JwtUtils.generateToken(user.getId().toString(), user.getEmail());
+
+        String userIdStr = user.getId().toString();
+
+        // 1. 生成双 Token
+        String accessToken = JwtUtils.generateAccessToken(userIdStr, user.getEmail());
+        String refreshToken = JwtUtils.generateRefreshToken(userIdStr, user.getEmail());
+
+        // 2. 将 Refresh Token 存入 Redis，绑定用户ID
+        // Key: login:token:{userId}  Value: refreshToken  TTL: 7天
+        String redisKey = LOGIN_TOKEN_KEY_PREFIX + userIdStr;
+        redisTemplate.opsForValue().set(redisKey, refreshToken, JwtUtils.REFRESH_TOKEN_EXPIRATION, TimeUnit.MILLISECONDS);
         
         // 构建用户信息
         UserInfoResponse userInfo = new UserInfoResponse(
@@ -114,11 +134,13 @@ public class UserServiceImpl implements UserService {
                 user.getEmail(),
                 user.getAvatar()
         );
-        
-        // 构建返回数据
+
+        // 4. 构建返回数据
         Map<String, Object> data = new HashMap<>();
-        data.put("token", token);
+        data.put("accessToken", accessToken);   // 短效 Token
+        data.put("refreshToken", refreshToken); // 长效 Token (前端需安全存储)
         data.put("user", userInfo);
+
         return Result.success("登录成功", data);
     }
     
@@ -192,6 +214,72 @@ public class UserServiceImpl implements UserService {
         );
 
         return new UserCouponListVO(paginationVO, couponVOs);
+    }
+
+    /**
+     * 刷新 Token 接口
+     * 利用 refreshToken 换取新的 accessToken 和 refreshToken
+     */
+    @Override
+    public Result<Object> refreshToken(String refreshToken) {
+        // 1. 基础校验
+        if (refreshToken == null || refreshToken.isEmpty()) {
+            throw new BusinessException("Refresh Token 不能为空");
+        }
+
+        try {
+            // 2. 解析 Token (如果过期或非法，JwtUtils 会抛异常)
+            Claims claims = JwtUtils.parseToken(refreshToken);
+            String userId = claims.get("userId", String.class);
+            String email = claims.get("email", String.class);
+
+            // 3. 核心校验：去 Redis 查该用户的 Refresh Token
+            String redisKey = LOGIN_TOKEN_KEY_PREFIX + userId;
+            String cachedRefreshToken = redisTemplate.opsForValue().get(redisKey);
+
+            // 4. 比对：Redis 中是否存在，且是否与前端传来的一致
+            // 如果不一致，说明可能账号在别处登录覆盖了，或者 Token 被注销了
+            if (cachedRefreshToken == null || !cachedRefreshToken.equals(refreshToken)) {
+                return Result.error("登录已失效，请重新登录",401);
+            }
+
+            // 5. 生成新的一对 Token (自动续期)
+            String newAccessToken = JwtUtils.generateAccessToken(userId, email);
+            String newRefreshToken = JwtUtils.generateRefreshToken(userId, email);
+
+            // 6. 更新 Redis，重置 7 天有效期
+            redisTemplate.opsForValue().set(redisKey, newRefreshToken, JwtUtils.REFRESH_TOKEN_EXPIRATION, TimeUnit.MILLISECONDS);
+
+            // 7. 返回结果
+            Map<String, Object> data = new HashMap<>();
+            data.put("accessToken", newAccessToken);
+            data.put("refreshToken", newRefreshToken);
+
+            return Result.success("刷新成功", data);
+
+        } catch (Exception e) {
+            log.error("Token 刷新失败", e);
+            return Result.error("无效的 Refresh Token",401);
+        }
+    }
+
+    /**
+     * 退出登录接口
+     * 删除 Redis 中的 Token，实现服务端注销
+     */
+    @Override
+    public Result<Object> logout() {
+        // 1. 获取当前登录用户 ID (从 ThreadLocal/Context 获取)
+        Integer userId = BaseContext.getCurrentId();
+        if (userId == null) {
+            return Result.success("已退出"); // 本来就没登录
+        }
+
+        // 2. 删除 Redis Key
+        String redisKey = LOGIN_TOKEN_KEY_PREFIX + userId;
+        redisTemplate.delete(redisKey);
+
+        return Result.success("退出登录成功");
     }
 
     private UserCouponVO convertToUserCouponVO(UserCouponInfo info) {

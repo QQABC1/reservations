@@ -15,6 +15,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import javax.servlet.http.HttpServletRequest;
+import java.util.Map;
 
 /**
  * 用户控制器
@@ -73,5 +74,23 @@ public class UserController {
     public Result<UserCouponListVO> getUserCoupons(UserCouponListRequest request) {
         UserCouponListVO data = userService.getUserCoupons(request);
         return Result.success("查询成功", data);
+    }
+
+    /**
+     * 刷新 Token 接口
+     * 前端在 401 时静默调用此接口
+     */
+    @PostMapping("/refresh")
+    public Result<Object> refreshToken(@RequestBody Map<String, String> request) {
+        String refreshToken = request.get("refreshToken");
+        return userService.refreshToken(refreshToken);
+    }
+
+    /**
+     * 退出登录接口
+     */
+    @PostMapping("/logout")
+    public Result<Object> logout() {
+        return userService.logout();
     }
 }
