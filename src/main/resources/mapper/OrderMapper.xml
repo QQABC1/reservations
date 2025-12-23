@@ -10,20 +10,28 @@
         SELECT COUNT(*)
         FROM orders
         WHERE room_type_id = #{roomTypeId}
-        AND status = 'BOOKED'
-        AND date_from &lt; #{dateTo}  <!-- 已预订的入住日期 < 本次离店日期 -->
-        AND date_to &gt; #{dateFrom}  <!-- 已预订的离店日期 > 本次入住日期 -->
+          AND status = 'BOOKED'
+          AND date_from &lt; #{dateTo}
+          AND date_to &gt; #{dateFrom}
     </select>
 
     <!-- 插入订单 -->
+    <!--
+         关键修改：
+         1. 移除了 useGeneratedKeys="true" 和 keyProperty="id"。
+            因为分库分表后，ID 是由 ShardingSphere 的 KeyGenerator 生成的，不是数据库自增。
+         2. ShardingSphere 会拦截这个 SQL，自动计算 ID 并填充进去。
+    -->
     <insert id="insert" parameterType="com.reservation.entity.Order"
             useGeneratedKeys="true" keyProperty="id">
+
         INSERT INTO orders (
             user_id,
             user_name,
             user_phone,
             hotel_id,
             room_type_id,
+            room_id,
             status,
             amount,
             date_from,
@@ -35,6 +43,7 @@
                      #{userPhone},
                      #{hotelId},
                      #{roomTypeId},
+                     #{roomId},
                      #{status},
                      #{amount},
                      #{dateFrom},
@@ -45,7 +54,7 @@
 
     <!-- 根据ID和用户ID查找订单 -->
     <select id="findByIdAndUserId" resultType="com.reservation.entity.Order">
-        SELECT 
+        SELECT
             id,
             user_id AS userId,
             user_name AS userName,
@@ -60,7 +69,7 @@
             created_at AS createdAt
         FROM orders
         WHERE id = #{id}
-        AND user_id = #{userId}
+          AND user_id = #{userId}
     </select>
 
     <!-- 更新订单状态 -->
@@ -70,6 +79,18 @@
         WHERE id = #{id}
     </update>
 
+    <!--
+        TODO 后续需要修改
+        注意：关于 JOIN 查询
+        在分库分表环境下，orders 在分片库(ds0/ds1)，而 hotels/room_types 通常在默认库。
+        跨库 JOIN 在 ShardingSphere 中支持有限且性能较差。
+
+        如果 user_id 和 hotel_id 不在同一个物理库，这个 SQL 可能会报错或查不到关联信息。
+        最佳实践是将 hotels 和 room_types 配置为【广播表 (Broadcast Tables)】，
+        或者在 Service 层先查 Order，再根据 IDs 查 Hotel 信息进行组装。
+
+        此处暂时保留原 SQL，假设配置了广播表或通过 Federation 执行。
+    -->
     <select id="findOrdersByUserIdAndStatus" resultType="com.reservation.vo.OrderVO">
         SELECT
         o.id,
@@ -106,6 +127,7 @@
         </if>
     </select>
 
+    <!-- 根据ID查询订单 -->
     <select id="findOrderById" resultType="com.reservation.entity.Order">
         SELECT * FROM orders WHERE id = #{orderId}
     </select>

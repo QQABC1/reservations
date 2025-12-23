@@ -17,7 +17,7 @@ public class OrderPayVO {
     /**
      * 订单ID
      */
-    private Integer orderId;
+    private Long orderId;
     
     /**
      * 订单状态

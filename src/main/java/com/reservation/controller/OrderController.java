@@ -44,7 +44,7 @@ public class OrderController {
      * @return 支付结果
      */
     @PostMapping("/{orderId}/pay")
-    public ResponseEntity<Result<OrderPayVO>> payOrder(@PathVariable Integer orderId, HttpServletRequest httpServletRequest) {
+    public ResponseEntity<Result<OrderPayVO>> payOrder(@PathVariable Long orderId, HttpServletRequest httpServletRequest) {
         log.info("支付订单，订单ID: {}", orderId);
         Result<OrderPayVO> result = orderService.payOrder(orderId, httpServletRequest);
         return ResponseEntity.status(200).body(result);
@@ -72,7 +72,7 @@ public class OrderController {
      * 取消订单
      */
     @PutMapping("/{orderId}/cancel")
-    public Result<OrderVO> cancelOrder(@PathVariable Integer orderId, HttpServletRequest httpServletRequest) {
+    public Result<OrderVO> cancelOrder(@PathVariable Long orderId, HttpServletRequest httpServletRequest) {
 
         // 获取当前登录的用户ID
         Integer currentUserId = BaseContext.getCurrentId();

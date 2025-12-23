@@ -32,5 +32,5 @@ public interface RoomMapper {
     /**
      * 分配房间给订单
      */
-    int assignRoomToOrder(@Param("roomId") Integer roomId, @Param("orderId") Integer orderId);
+    int assignRoomToOrder(@Param("roomId") Integer roomId, @Param("orderId") Long orderId);
 }

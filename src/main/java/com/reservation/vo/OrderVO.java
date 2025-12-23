@@ -7,7 +7,7 @@ import java.util.Date;
 
 @Data
 public class OrderVO {
-    private Integer id;
+    private Long id;
     private String hotelName;
     private String roomName;
     private String hotelImageUrl;

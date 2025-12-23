@@ -9,7 +9,7 @@ import java.time.LocalDate;
 @Data
 @Builder
 public class OrderSubmitVO {
-    private Integer orderId;
+    private Long orderId;
     private BigDecimal amount;
     private String hotelName;
     private String roomTypeName;

@@ -13,10 +13,11 @@ public interface OrderMapper {
 
     /**
      * 统计指定房型在日期范围内的已预订数量
+     * 注意：由于 orders 表按 userId 分片，此查询会导致全路由（查询所有分片），属于正常现象
      */
     Integer countBookedRooms(@Param("roomTypeId") Integer roomTypeId,
-                          @Param("dateFrom") LocalDate dateFrom,
-                          @Param("dateTo") LocalDate dateTo);
+                             @Param("dateFrom") LocalDate dateFrom,
+                             @Param("dateTo") LocalDate dateTo);
 
     /**
      * 插入订单
@@ -25,16 +26,20 @@ public interface OrderMapper {
 
     /**
      * 根据ID和用户ID查找订单
+     * 修改点：ID 类型改为 Long
+     * 这是一个高效查询，因为包含了分片键 userId
      */
-    Order findByIdAndUserId(@Param("id") Integer id, @Param("userId") Integer userId);
+    Order findByIdAndUserId(@Param("id") Long id, @Param("userId") Integer userId);
 
     /**
      * 更新订单状态
+     * 修改点：ID 类型改为 Long
      */
-    int updateOrderStatus(@Param("id") Integer id, @Param("status") String status);
+    int updateOrderStatus(@Param("id") Long id, @Param("status") String status);
 
     /**
      * 根据用户ID和状态分页查询订单列表
+     * 这是一个高效查询，因为包含了分片键 userId
      */
     List<OrderVO> findOrdersByUserIdAndStatus(@Param("userId") Integer userId,
                                               @Param("status") String status,
@@ -48,8 +53,8 @@ public interface OrderMapper {
 
     /**
      * 根据ID查询订单
+     * 修改点：ID 类型改为 Long
+     * 注意：如果没有 userId，ShardingSphere 可能会进行全路由扫描（除非配置了强制路由或提示）
      */
-    Order findOrderById(@Param("orderId") Integer orderId);
-
-
+    Order findOrderById(@Param("orderId") Long orderId);
 }

@@ -150,6 +150,12 @@
             <artifactId>logstash-logback-encoder</artifactId>
             <version>7.3</version>
         </dependency>
+
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <artifactId>sharding-jdbc-spring-boot-starter</artifactId>
+            <version>4.1.1</version> <!-- 或者使用 5.x 版本，配置语法略有不同 -->
+        </dependency>
     </dependencies>
     <dependencyManagement>
         <dependencies>

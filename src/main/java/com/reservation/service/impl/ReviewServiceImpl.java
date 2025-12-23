@@ -109,7 +109,7 @@ public class ReviewServiceImpl implements ReviewService {
         Integer currentUserId = BaseContext.getCurrentId();
 
         // 1. 权限与状态校验
-        Order order = orderMapper.findOrderById(orderId.intValue());
+        Order order = orderMapper.findOrderById(orderId);
         if (order == null) {
             throw new BusinessException("订单不存在");
         }
